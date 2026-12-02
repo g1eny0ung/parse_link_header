@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-02
+
+### Changed
+
+- Implement zero-dependency RFC 8288 `Link` header parser supporting quoted-strings with commas, semicolons, spaces, and escape sequences (fixes [#16](https://github.com/g1eny0ung/parse_link_header/issues/16)) [#21](https://github.com/g1eny0ung/parse_link_header/pull/21)
+- Upgrade to Rust edition 2021, remove `regex` and `lazy_static` dependencies, and clean up Cargo/rustdoc warnings [#20](https://github.com/g1eny0ung/parse_link_header/pull/20)
+- Split `src/lib.rs` into `error`, `parser`, and `tests` modules [#22](https://github.com/g1eny0ung/parse_link_header/pull/22)
+
 ## [0.4.1] - 2026-04-13
 
 ### Changed

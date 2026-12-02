@@ -117,7 +117,7 @@ This allows integration with other libraries that use the url crate, such as [re
 parse_link_header = { version = "0.4", default-features = false, features = ["url"] }
 ```
 
-**NOTE:** This implicitly disabled support for relative refs, as URLs do not support relative refs (whereas URIs do).
+**NOTE:** This implicitly disables support for relative refs, as URLs do not support relative refs (whereas URIs do).
 
 ## How to contribute
 
