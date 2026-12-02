@@ -209,9 +209,135 @@ pub fn parse(link_header: &str) -> Result<LinkMap> {
     parse_with(link_header, Ok)
 }
 
+/// Returns true if `c` is a valid HTTP token character (`tchar`) per RFC 7230 Section 3.2.6.
+fn is_tchar(c: char) -> bool {
+    c.is_ascii_alphanumeric()
+        || matches!(
+            c,
+            '!' | '#'
+                | '$'
+                | '%'
+                | '&'
+                | '\''
+                | '*'
+                | '+'
+                | '-'
+                | '.'
+                | '^'
+                | '_'
+                | '`'
+                | '|'
+                | '~'
+        )
+}
+
+/// Zero-dependency scanner for HTTP `Link` header values (RFC 8288).
+struct Parser<'a> {
+    input: &'a str,
+    pos: usize,
+}
+
+impl<'a> Parser<'a> {
+    fn new(input: &'a str) -> Self {
+        Self { input, pos: 0 }
+    }
+
+    fn rest(&self) -> &'a str {
+        &self.input[self.pos..]
+    }
+
+    fn is_eof(&self) -> bool {
+        self.pos >= self.input.len()
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.rest().chars().next()
+    }
+
+    fn next_char(&mut self) -> Option<char> {
+        let ch = self.peek()?;
+        self.pos += ch.len_utf8();
+        Some(ch)
+    }
+
+    fn skip_ws(&mut self) {
+        while let Some(ch) = self.peek() {
+            if ch.is_whitespace() {
+                self.pos += ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn parse_uri_ref(&mut self) -> Result<String> {
+        if self.next_char() != Some('<') {
+            return Err(Error(ErrorKind::InvalidURI));
+        }
+
+        let start = self.pos;
+        let offset = self.rest().find('>').ok_or(Error(ErrorKind::InvalidURI))?;
+        let raw_uri = self.input[start..start + offset].trim().to_string();
+        self.pos = start + offset + 1;
+        Ok(raw_uri)
+    }
+
+    fn parse_param_name(&mut self) -> Result<&'a str> {
+        let start = self.pos;
+        while let Some(ch) = self.peek() {
+            if is_tchar(ch) {
+                self.pos += ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        if self.pos == start {
+            return Err(Error(ErrorKind::MalformedParam));
+        }
+        Ok(&self.input[start..self.pos])
+    }
+
+    fn parse_quoted_string(&mut self) -> Result<String> {
+        if self.next_char() != Some('"') {
+            return Err(Error(ErrorKind::MalformedParam));
+        }
+
+        let mut value = String::new();
+        while let Some(ch) = self.next_char() {
+            match ch {
+                '"' => return Ok(value),
+                '\\' => match self.next_char() {
+                    Some(escaped) => value.push(escaped),
+                    None => return Err(Error(ErrorKind::MalformedParam)),
+                },
+                _ => value.push(ch),
+            }
+        }
+
+        Err(Error(ErrorKind::MalformedParam))
+    }
+
+    fn parse_unquoted_value(&mut self) -> Result<String> {
+        let start = self.pos;
+        while let Some(ch) = self.peek() {
+            if ch == ';' || ch == ',' || ch.is_whitespace() {
+                break;
+            }
+            if ch == '"' {
+                return Err(Error(ErrorKind::MalformedParam));
+            }
+            self.pos += ch.len_utf8();
+        }
+        if self.pos == start {
+            return Err(Error(ErrorKind::MalformedParam));
+        }
+        Ok(self.input[start..self.pos].to_string())
+    }
+}
+
 /// Generic parser function.
 ///
-/// Does the actual parsing work, and then uses make_key() to proceses the HashMap key into the
+/// Does the actual parsing work, and then uses make_key() to process the HashMap key into the
 /// desired type.
 fn parse_with<K, F>(link_header: &str, make_key: F) -> Result<HashMap<K, Link>>
 where
@@ -219,26 +345,20 @@ where
     F: Fn(Option<String>) -> Result<K>,
 {
     let mut result = HashMap::new();
+    let mut parser = Parser::new(link_header);
 
-    // remove all quotes, angle brackets, and whitespace
-    let preprocessed: String = link_header
-        .chars()
-        .filter(|c| !matches!(c, '<' | '>' | '"') && !c.is_whitespace())
-        .collect();
+    loop {
+        parser.skip_ws();
+        // RFC 7230 #rule: ignore empty list elements separated by commas
+        while parser.peek() == Some(',') {
+            parser.next_char();
+            parser.skip_ws();
+        }
+        if parser.is_eof() {
+            break;
+        }
 
-    // split along comma into different entries
-    let splited = preprocessed.split(',');
-
-    for s in splited {
-        // split each entry into parts
-        let mut link_vec: Vec<_> = s.split(';').collect();
-        link_vec.reverse();
-
-        // pop off the link value; the split() guarantees at least one entry to pop()
-        let raw_uri = link_vec
-            .pop()
-            .ok_or(Error(ErrorKind::InternalError))?
-            .to_string();
+        let raw_uri = parser.parse_uri_ref()?;
         let uri: Uri = raw_uri.parse().or(Err(Error(ErrorKind::InvalidURI)))?;
 
         let mut queries = HashMap::new();
@@ -256,18 +376,45 @@ where
         }
 
         let mut params = HashMap::new();
+        let mut rel: Option<String> = None;
 
-        // extract the parameter list as (key, value) pairs
-        for param in link_vec {
-            let (key, val) = param
-                .split_once('=')
-                .ok_or(Error(ErrorKind::MalformedParam))?;
+        // parse zero or more `; key=value` parameters until `,` or EOF
+        loop {
+            parser.skip_ws();
+            match parser.peek() {
+                None => break,
+                Some(',') => {
+                    parser.next_char();
+                    break;
+                }
+                Some(';') => {
+                    parser.next_char();
+                    parser.skip_ws();
 
-            params.insert(key.to_string(), val.to_string());
+                    let key = parser.parse_param_name()?;
+                    parser.skip_ws();
+                    if parser.next_char() != Some('=') {
+                        return Err(Error(ErrorKind::MalformedParam));
+                    }
+                    parser.skip_ws();
+
+                    let val = if parser.peek() == Some('"') {
+                        parser.parse_quoted_string()?
+                    } else {
+                        parser.parse_unquoted_value()?
+                    };
+
+                    if key.eq_ignore_ascii_case("rel") && rel.is_none() {
+                        rel = Some(val.clone());
+                    }
+                    params.insert(key.to_string(), val);
+                }
+                Some(_) => return Err(Error(ErrorKind::MalformedParam)),
+            }
         }
 
         result.insert(
-            make_key(params.get("rel").cloned())?,
+            make_key(rel)?,
             Link {
                 uri,
                 raw_uri,
@@ -525,5 +672,136 @@ mod tests {
         let e2 = Error::from(&e1);
 
         assert_eq!(e1, e2);
+    }
+
+    #[test]
+    fn quoted_string_with_commas_semicolons_spaces_and_escapes() {
+        let link_header = concat!(
+            r#"<https://example.com/1>; rel="next"; title="a, b; c=d <e> \"quoted\" \\ slash", "#,
+            r#"<https://example.com/2>; rel="last"; title="""#
+        );
+
+        let parsed = parse_with_rel(link_header).unwrap();
+        assert_eq!(parsed.len(), 2);
+
+        let next = parsed.get("next").unwrap();
+        assert_eq!(next.raw_uri, "https://example.com/1");
+        assert_eq!(
+            next.params.get("title").map(String::as_str),
+            Some(r#"a, b; c=d <e> "quoted" \ slash"#)
+        );
+
+        let last = parsed.get("last").unwrap();
+        assert_eq!(last.raw_uri, "https://example.com/2");
+        assert_eq!(last.params.get("title").map(String::as_str), Some(""));
+    }
+
+    #[test]
+    fn unquoted_token_params_and_whitespace() {
+        let link_header = "  <https://example.com/1> ; rel = next ; title = page2 , <https://example.com/2>; rel=last  ";
+        let parsed = parse_with_rel(link_header).unwrap();
+
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed.get("next").unwrap().raw_uri, "https://example.com/1");
+        assert_eq!(
+            parsed
+                .get("next")
+                .unwrap()
+                .params
+                .get("title")
+                .map(String::as_str),
+            Some("page2")
+        );
+        assert_eq!(parsed.get("last").unwrap().raw_uri, "https://example.com/2");
+    }
+
+    #[test]
+    fn case_insensitive_rel_preserves_param_key_case() {
+        let link_header = r#"<https://example.com/1>; REL="next"; Title="Hello World""#;
+        let parsed = parse_with_rel(link_header).unwrap();
+
+        let next = parsed.get("next").unwrap();
+        assert_eq!(next.params.get("REL").map(String::as_str), Some("next"));
+        assert_eq!(
+            next.params.get("Title").map(String::as_str),
+            Some("Hello World")
+        );
+    }
+
+    #[test]
+    fn duplicate_rel_uses_first_occurrence() {
+        let link_header = r#"<https://example.com/1>; rel="first"; rel="second""#;
+        let parsed = parse_with_rel(link_header).unwrap();
+
+        assert!(parsed.contains_key("first"));
+        assert!(!parsed.contains_key("second"));
+    }
+
+    #[test]
+    fn empty_input_and_empty_list_elements() {
+        assert!(parse("").unwrap().is_empty());
+        assert!(parse("   ").unwrap().is_empty());
+        assert!(parse(", ,").unwrap().is_empty());
+
+        let parsed = parse_with_rel(
+            r#", <https://example.com/1>; rel="next", , <https://example.com/2>; rel="last", "#,
+        )
+        .unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert!(parsed.contains_key("next"));
+        assert!(parsed.contains_key("last"));
+    }
+
+    #[test]
+    fn malformed_inputs_return_errors_without_panicking() {
+        // Invalid URI framing
+        assert_eq!(
+            parse("https://example.com; rel=\"next\""),
+            Err(Error(ErrorKind::InvalidURI))
+        );
+        assert_eq!(
+            parse("<https://example.com"),
+            Err(Error(ErrorKind::InvalidURI))
+        );
+
+        // Quoted parameter name (Issue #16 original example)
+        assert_eq!(
+            parse(r#"<https://example.com/1>; "one,two"="next""#),
+            Err(Error(ErrorKind::MalformedParam))
+        );
+
+        // Unclosed quote and dangling escape
+        assert_eq!(
+            parse(r#"<https://example.com/1>; title="unterminated"#),
+            Err(Error(ErrorKind::MalformedParam))
+        );
+        assert_eq!(
+            parse(r#"<https://example.com/1>; title="trailing\"#),
+            Err(Error(ErrorKind::MalformedParam))
+        );
+
+        // Valueless param, trailing semicolon, empty unquoted value, junk after quote
+        assert_eq!(
+            parse(r#"<https://example.com/1>; rel="next"; crossorigin"#),
+            Err(Error(ErrorKind::MalformedParam))
+        );
+        assert_eq!(
+            parse(r#"<https://example.com/1>; rel="next";"#),
+            Err(Error(ErrorKind::MalformedParam))
+        );
+        assert_eq!(
+            parse(r#"<https://example.com/1>; rel="#),
+            Err(Error(ErrorKind::MalformedParam))
+        );
+        assert_eq!(
+            parse(r#"<https://example.com/1>; rel="next"junk"#),
+            Err(Error(ErrorKind::MalformedParam))
+        );
+
+        // Malformed query
+        assert_eq!(
+            parse(r#"<https://example.com/1?badquery>; rel="next""#),
+            Err(Error(ErrorKind::MalformedQuery))
+        );
     }
 }
