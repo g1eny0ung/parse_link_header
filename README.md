@@ -112,6 +112,11 @@ If the `url` feature is enabled, the `uri` field in struct [`parse_link_header::
 of type `url::Url` from the [url crate](https://crates.io/crates/url), rather than the `http::uri::Uri` it normally is.
 This allows integration with other libraries that use the url crate, such as [reqwest](https://crates.io/crates/reqwest).
 
+```toml
+[dependencies]
+parse_link_header = { version = "0.4", default-features = false, features = ["url"] }
+```
+
 **NOTE:** This implicitly disabled support for relative refs, as URLs do not support relative refs (whereas URIs do).
 
 ## How to contribute
