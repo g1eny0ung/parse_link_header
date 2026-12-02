@@ -153,8 +153,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl From<&Error> for Error {
-    /// Create a new Error object from a borrowed immutable reference. This is required as part of
-    /// using `lazy_static!`, as that deals in references.
+    /// Create a new Error object from a borrowed immutable reference.
     fn from(x: &Error) -> Self {
         Error(x.0)
     }
