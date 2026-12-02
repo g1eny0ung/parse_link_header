@@ -36,7 +36,7 @@
 //! ```
 //!
 //! The parsed value is a `Result<HashMap<Option<Rel>, Link>, Error>` (aka a
-//! [`LinkMap`](type.LinkMap.html)), which `Rel` and `Link` is:
+//! [`LinkMap`]), which `Rel` and `Link` is:
 //!
 //! ```rust
 //! use std::collections::HashMap;
@@ -66,7 +66,7 @@
 //!
 //! > Version >= 0.3.0
 //!
-//! Alternatively, use the `parse_with_rel()` function to get a `HashMap<String, Link>` (aka a [`RelLinkMap`](type.RelLinkMap.html)), as in:
+//! Alternatively, use the `parse_with_rel()` function to get a `HashMap<String, Link>` (aka a [`RelLinkMap`]), as in:
 //!
 //! ```rust
 //! let link_header = r#"<https://api.github.com/repositories/41986369/contributors?page=2>; rel="next", <https://api.github.com/repositories/41986369/contributors?page=14>; rel="last""#;
@@ -90,13 +90,21 @@
 //! of type `url::Url` from the [url crate](https://crates.io/crates/url), rather than the `http::uri::Uri` it normally is.
 //! This allows integration with other libraries that use the url crate, such as [reqwest](https://crates.io/crates/reqwest).
 //!
+//! ```toml
+//! [dependencies]
+//! parse_link_header = { version = "0.4", default-features = false, features = ["url"] }
+//! ```
+//!
 //! **NOTE:** This implicitly disabled support for relative refs, as URLs do not support relative refs (whereas URIs do).
 
 #![allow(clippy::derive_partial_eq_without_eq)]
 use std::collections::HashMap;
 use std::fmt;
 
-#[cfg(not(feature = "url"))]
+#[cfg(all(not(feature = "http"), not(feature = "url")))]
+compile_error!("At least one of the `http` or `url` features must be enabled.");
+
+#[cfg(all(feature = "http", not(feature = "url")))]
 use http::Uri;
 
 #[cfg(feature = "url")]
@@ -145,8 +153,7 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 impl From<&Error> for Error {
-    /// Create a new Error object from a borrowed immutable reference. This is required as part of
-    /// using `lazy_static!`, as that deals in references.
+    /// Create a new Error object from a borrowed immutable reference.
     fn from(x: &Error) -> Self {
         Error(x.0)
     }
@@ -177,16 +184,16 @@ type Rel = String;
 
 /// Type alias for the parsed data returned as a `HashMap` with a key of `Option<Rel>`.
 ///
-/// This is different from [`RelLinkMap`](type.RelLinkMap.html) which has a key of `Rel`.
+/// This is different from [`RelLinkMap`] which has a key of `Rel`.
 pub type LinkMap = HashMap<Option<Rel>, Link>;
 
 /// Type alias for the parsed data returned as a `HashMap` where the `rel` parameter is required to
 /// be present.
 ///
-/// This is different from the [`LinkMap`](type.LinkMap.html) which has a key of `Option<Rel>`.
+/// This is different from the [`LinkMap`] which has a key of `Option<Rel>`.
 pub type RelLinkMap = HashMap<Rel, Link>;
 
-/// Parse link header into a [`RelLinkMap`](type.RelLinkMap.html).
+/// Parse link header into a [`RelLinkMap`].
 ///
 /// Takes a `&str` which is the value of the HTTP `Link:` header, attempts to parse it, and returns
 /// a `Result<RelLinkMap>` which represents the mapping between the relationship and the link entry.
@@ -194,7 +201,7 @@ pub fn parse_with_rel(link_header: &str) -> Result<RelLinkMap> {
     parse_with(link_header, |x| x.ok_or(Error(ErrorKind::MissingRel)))
 }
 
-/// Parse link header into a [`LinkMap`](type.LinkMap.html).
+/// Parse link header into a [`LinkMap`].
 ///
 /// Takes a `&str` which is the value of the HTTP `Link:` header, attempts to parse it, and returns
 /// a `Result<LinkMap>` which represents the mapping between the relationship and the link entry.
@@ -211,17 +218,13 @@ where
     K: Eq + std::hash::Hash,
     F: Fn(Option<String>) -> Result<K>,
 {
-    use lazy_static::lazy_static;
-    use regex::Regex;
-
-    lazy_static! {
-        static ref RE: Result<Regex> =
-            Regex::new(r#"[<>"\s]"#).or(Err(Error(ErrorKind::InternalError)));
-    }
     let mut result = HashMap::new();
 
     // remove all quotes, angle brackets, and whitespace
-    let preprocessed = RE.as_ref()?.replace_all(link_header, "");
+    let preprocessed: String = link_header
+        .chars()
+        .filter(|c| !matches!(c, '<' | '>' | '"') && !c.is_whitespace())
+        .collect();
 
     // split along comma into different entries
     let splited = preprocessed.split(',');

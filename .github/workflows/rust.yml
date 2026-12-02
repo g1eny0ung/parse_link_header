@@ -41,9 +41,13 @@ jobs:
         with:
           toolchain: ${{ matrix.rust }}
           components: clippy
-      - run: cargo clippy -- -D warnings
-      - run: cargo build --verbose
-      - run: cargo test --all-features --verbose
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo clippy --all-targets --no-default-features --features url -- -D warnings
+      - run: cargo build
+      - run: cargo test
+      - run: cargo test --no-default-features --features url
+      - run: cargo test --all-features
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
       - run: |
           cargo install cargo-tarpaulin || true
           cargo tarpaulin --out xml
