@@ -5,15 +5,16 @@
 ![Crates.io](https://img.shields.io/crates/v/parse_link_header)
 ![Crates.io](https://img.shields.io/crates/l/parse_link_header)
 
-A library for parsing HTTP Link header.
+A zero-dependency library for parsing HTTP `Link` headers ([RFC 8288](https://datatracker.ietf.org/doc/html/rfc8288)).
 
 <!-- toc -->
 
 - [How to use](#how-to-use)
-  - [Note for version 0.1.x](#note-for-version-01x)
-  - [Example](#example)
-- [parse_with_rel](#parse_with_rel)
+  - [Example (`parse`)](#example-parse)
+  - [`parse_with_rel`](#parse_with_rel)
+  - [RFC 8187 extended parameters](#rfc-8187-extended-parameters)
 - [Feature: `url`](#feature-url)
+- [Migrating from 0.4.x to 0.5.0](#migrating-from-04x-to-050)
 - [How to contribute](#how-to-contribute)
 - [License](#license)
 
@@ -21,44 +22,28 @@ A library for parsing HTTP Link header.
 
 ## How to use
 
-### Note for version 0.1.x
-
-The version 0.1 can't correctly handle the `relative ref` which described in
-<https://tools.ietf.org/html/rfc3986#section-4.1>
-
-The parsed value of version 0.1 refers to the return value of
-<https://github.com/thlorenz/parse-link-header>, which is a `HashMap` with the
-same structure.
-
-**So if you want to parse `relative ref`, please use version `>=0.2`.**
-
-**Or if you don't care about `relative ref` and want a simple `HashMap<String, HashMap<String, String>>` result, you can use version `0.1`.**
-
-### Example
-
 In your `Cargo.toml`, add:
 
 ```toml
 [dependencies]
-parse_link_header = "0.4"
+parse_link_header = "0.5"
 ```
 
-Then:
+### Example (`parse`)
+
+`parse()` returns a lossless `Result<Vec<Link>, Error>`, preserving entry order, duplicate `rel`s (such as `103 Early Hints` with multiple `rel=preload`), duplicate parameters (`hreflang`), and valueless flag parameters (`crossorigin`):
 
 ```rust
-let link_header = r#"<https://api.github.com/repositories/41986369/contributors?page=2>; rel="next", <https://api.github.com/repositories/41986369/contributors?page=14>; rel="last""#;
+let link_header = r#"<https://example.com/app.css>; rel=preload; as=style, <https://example.com/app.js>; rel=preload; as=script; crossorigin"#;
 
-let res = parse_link_header::parse(link_header);
-assert!(res.is_ok());
-
-let val = res.unwrap();
-assert_eq!(val.len(), 2);
-assert_eq!(val.get(&Some("next".to_string())).unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=2");
-assert_eq!(val.get(&Some("last".to_string())).unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
+let links = parse_link_header::parse(link_header).unwrap();
+assert_eq!(links.len(), 2);
+assert_eq!(links[0].raw_uri, "https://example.com/app.css");
+assert_eq!(links[0].param("as"), Some("style"));
+assert!(links[1].has_param("crossorigin"));
 ```
 
-The parsed value is a `Result<HashMap<Option<Rel>, Link>, Error>` (aka a
-[`LinkMap`](https://docs.rs/parse_link_header/latest/parse_link_header/type.LinkMap.html)), which `Rel` and `Link` is:
+Each entry is a [`Link`](https://docs.rs/parse_link_header/latest/parse_link_header/struct.Link.html):
 
 ```rust
 use std::collections::HashMap;
@@ -69,44 +54,49 @@ use http::Uri;
 #[cfg(feature = "url")]
 use url::Url as Uri;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
     pub uri: Uri,
     pub raw_uri: String,
     pub queries: HashMap<String, String>,
-    pub params: HashMap<String, String>,
+    pub params: Vec<(String, Option<String>)>,
 }
-
-type Rel = String;
 ```
 
-Note that according to <https://tools.ietf.org/html/rfc8288#section-3.3> (October 2017),
-**the rel parameter must be present**. That's why the key of `HashMap<Option<Rel>, Link>` is `Option<Rel>`.
-So if you find that the key is `None`, check if you specified the `rel` type.
+Helper methods on `Link` perform ASCII case-insensitive parameter lookup:
 
-## parse_with_rel
+- `link.rels()` — iterates over whitespace-separated relation types from the first `rel` parameter.
+- `link.param("as")` — gets the first value of a parameter.
+- `link.param_values("hreflang")` — iterates over all values of a repeatable parameter.
+- `link.has_param("crossorigin")` — checks whether a parameter (including valueless flags) is present.
+- `link.ext_param("title*")` / `link.title()` — decodes RFC 8187 extended parameters on demand.
 
-> Version >= 0.3.0
+### `parse_with_rel`
 
-Alternatively, use the `parse_with_rel()` function to get a `HashMap<String, Link>` (aka a [`RelLinkMap`](https://docs.rs/parse_link_header/latest/parse_link_header/type.RelLinkMap.html)), as in:
+For REST API pagination where every entry has a `rel` parameter, use `parse_with_rel()` to get a `HashMap<String, Link>` (aka [`RelLinkMap`](https://docs.rs/parse_link_header/latest/parse_link_header/type.RelLinkMap.html)):
 
 ```rust
 let link_header = r#"<https://api.github.com/repositories/41986369/contributors?page=2>; rel="next", <https://api.github.com/repositories/41986369/contributors?page=14>; rel="last""#;
 
-let res = parse_link_header::parse_with_rel(link_header);
-assert!(res.is_ok());
-
-let val = res.unwrap();
-assert_eq!(val.len(), 2);
-assert_eq!(val.get("next").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=2");
-assert_eq!(val.get("last").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
+let links = parse_link_header::parse_with_rel(link_header).unwrap();
+assert_eq!(links.len(), 2);
+assert_eq!(links.get("next").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=2");
+assert_eq!(links.get("last").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
 ```
 
-You can use this function if you ensure that the `rel` parameter is present in the header.
+### RFC 8187 extended parameters
+
+```rust
+let link_header = r#"<https://example.com/doc>; rel="next"; title*=UTF-8'en'hello%20world"#;
+let links = parse_link_header::parse(link_header).unwrap();
+
+assert_eq!(links[0].title().as_deref(), Some("hello world"));
+let ext = links[0].ext_param("title*").unwrap();
+assert_eq!(ext.language.as_deref(), Some("en"));
+assert_eq!(ext.value, "hello world");
+```
 
 ## Feature: `url`
-
-> Version >= 0.3.0
 
 If the `url` feature is enabled, the `uri` field in struct [`parse_link_header::Link`](https://docs.rs/parse_link_header/latest/parse_link_header/struct.Link.html) will be
 of type `url::Url` from the [url crate](https://crates.io/crates/url), rather than the `http::uri::Uri` it normally is.
@@ -114,10 +104,17 @@ This allows integration with other libraries that use the url crate, such as [re
 
 ```toml
 [dependencies]
-parse_link_header = { version = "0.4", default-features = false, features = ["url"] }
+parse_link_header = { version = "0.5", default-features = false, features = ["url"] }
 ```
 
 **NOTE:** This implicitly disables support for relative refs, as URLs do not support relative refs (whereas URIs do).
+
+## Migrating from 0.4.x to 0.5.0
+
+- `parse()` now returns `Result<Vec<Link>>` instead of `Result<HashMap<Option<Rel>, Link>>` (`LinkMap` was removed). If you only need a `rel`-keyed map for pagination, use `parse_with_rel()`.
+- `Link.params` changed from `HashMap<String, String>` to `Vec<(String, Option<String>)>`. Use `link.param("key")`, `link.param_values("key")`, and `link.has_param("key")` for convenient case-insensitive access.
+- `ErrorKind` is now `#[non_exhaustive]` and exposes `Error::kind()`. `ErrorKind::InternalError`, `ErrorKind::MalformedQuery`, and `From<&Error>` were removed.
+- Minimum Supported Rust Version (MSRV) is explicitly declared as `1.65`.
 
 ## How to contribute
 

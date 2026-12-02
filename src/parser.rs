@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::{Error, ErrorKind, Link, Result, Uri};
 
-/// Returns true if `c` is a valid HTTP token character (`tchar`) per RFC 7230 Section 3.2.6.
+/// Returns true if `c` is a valid HTTP token character (`tchar`) per RFC 9110 Section 5.6.2.
 fn is_tchar(c: char) -> bool {
     c.is_ascii_alphanumeric()
         || matches!(
@@ -128,21 +128,14 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// Generic parser function.
-///
-/// Does the actual parsing work, and then uses make_key() to process the HashMap key into the
-/// desired type.
-pub(crate) fn parse_with<K, F>(link_header: &str, make_key: F) -> Result<HashMap<K, Link>>
-where
-    K: Eq + std::hash::Hash,
-    F: Fn(Option<String>) -> Result<K>,
-{
-    let mut result = HashMap::new();
+/// Parses an HTTP `Link` header value into a lossless `Vec<Link>` following RFC 8288.
+pub(crate) fn parse_links(link_header: &str) -> Result<Vec<Link>> {
+    let mut links = Vec::new();
     let mut parser = Parser::new(link_header);
 
     loop {
         parser.skip_ws();
-        // RFC 7230 #rule: ignore empty list elements separated by commas
+        // RFC 9110 #rule: ignore empty list elements separated by commas
         while parser.peek() == Some(',') {
             parser.next_char();
             parser.skip_ws();
@@ -155,23 +148,25 @@ where
         let uri: Uri = raw_uri.parse().or(Err(Error(ErrorKind::InvalidURI)))?;
 
         let mut queries = HashMap::new();
-        if let Some(query) = uri
-            .query()
-            // skip leading ampersand
-            .map(|query| query.trim_start_matches('&'))
-        {
-            // split each query and extract as (key, value) pairs
+        if let Some(query) = uri.query() {
             for q in query.split('&') {
-                let (key, val) = q.split_once('=').ok_or(Error(ErrorKind::MalformedQuery))?;
-
-                queries.insert(key.to_string(), val.to_string());
+                if q.is_empty() {
+                    continue;
+                }
+                match q.split_once('=') {
+                    Some((key, val)) => {
+                        queries.insert(key.to_string(), val.to_string());
+                    }
+                    None => {
+                        queries.insert(q.to_string(), String::new());
+                    }
+                }
             }
         }
 
-        let mut params = HashMap::new();
-        let mut rel: Option<String> = None;
+        let mut params = Vec::new();
 
-        // parse zero or more `; key=value` parameters until `,` or EOF
+        // parse zero or more `; key[=value]` parameters until `,` or EOF
         loop {
             parser.skip_ws();
             match parser.peek() {
@@ -186,36 +181,35 @@ where
 
                     let key = parser.parse_param_name()?;
                     parser.skip_ws();
-                    if parser.next_char() != Some('=') {
-                        return Err(Error(ErrorKind::MalformedParam));
-                    }
-                    parser.skip_ws();
 
-                    let val = if parser.peek() == Some('"') {
-                        parser.parse_quoted_string()?
-                    } else {
-                        parser.parse_unquoted_value()?
+                    let val = match parser.peek() {
+                        Some('=') => {
+                            parser.next_char();
+                            parser.skip_ws();
+                            let v = if parser.peek() == Some('"') {
+                                parser.parse_quoted_string()?
+                            } else {
+                                parser.parse_unquoted_value()?
+                            };
+                            Some(v)
+                        }
+                        None | Some(';') | Some(',') => None,
+                        Some(_) => return Err(Error(ErrorKind::MalformedParam)),
                     };
 
-                    if key.eq_ignore_ascii_case("rel") && rel.is_none() {
-                        rel = Some(val.clone());
-                    }
-                    params.insert(key.to_string(), val);
+                    params.push((key.to_string(), val));
                 }
                 Some(_) => return Err(Error(ErrorKind::MalformedParam)),
             }
         }
 
-        result.insert(
-            make_key(rel)?,
-            Link {
-                uri,
-                raw_uri,
-                queries,
-                params,
-            },
-        );
+        links.push(Link {
+            uri,
+            raw_uri,
+            queries,
+            params,
+        });
     }
 
-    Ok(result)
+    Ok(links)
 }

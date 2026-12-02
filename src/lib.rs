@@ -1,16 +1,6 @@
-//! A library for parsing HTTP Link header.
+//! A library for parsing HTTP `Link` headers ([RFC 8288](https://datatracker.ietf.org/doc/html/rfc8288)).
 //!
 //! ## How to use
-//!
-//! ### Note for version 0.1.x
-//!
-//! The version 0.1 can't correctly handle the `relative ref` which described in <https://tools.ietf.org/html/rfc3986#section-4.1>
-//!
-//! The parsed value of version 0.1 refers to the return value of <https://github.com/thlorenz/parse-link-header>, which is a `HashMap` with the same structure.
-//!
-//! **So if you want to parse `relative ref`, please use version `>=0.2`.**
-//!
-//! **Or if you don't care about `relative ref` and want a simple `HashMap<String, HashMap<String, String>>` result, you can use version `0.1`.**
 //!
 //! ### Example
 //!
@@ -18,95 +8,76 @@
 //!
 //! ```toml
 //! [dependencies]
-//! parse_link_header = "0.4"
+//! parse_link_header = "0.5"
 //! ```
 //!
-//! Then:
+//! Use [`parse`] for lossless RFC 8288 parsing (preserves order, duplicate `rel`s such as
+//! `rel=preload`, duplicate parameters like `hreflang`, and valueless flags like `crossorigin`):
+//!
+//! ```rust
+//! let link_header = r#"<https://example.com/app.css>; rel=preload; as=style, <https://example.com/app.js>; rel=preload; as=script; crossorigin"#;
+//!
+//! let links = parse_link_header::parse(link_header).unwrap();
+//! assert_eq!(links.len(), 2);
+//! assert_eq!(links[0].raw_uri, "https://example.com/app.css");
+//! assert_eq!(links[0].param("as"), Some("style"));
+//! assert!(links[1].has_param("crossorigin"));
+//! ```
+//!
+//! ## `parse_with_rel`
+//!
+//! For REST API pagination where every entry has a `rel` parameter, use [`parse_with_rel`] to get
+//! a `HashMap<String, Link>` (aka [`RelLinkMap`]):
 //!
 //! ```rust
 //! let link_header = r#"<https://api.github.com/repositories/41986369/contributors?page=2>; rel="next", <https://api.github.com/repositories/41986369/contributors?page=14>; rel="last""#;
 //!
-//! let res = parse_link_header::parse(link_header);
-//! assert!(res.is_ok());
-//!
-//! let val = res.unwrap();
-//! assert_eq!(val.len(), 2);
-//! assert_eq!(val.get(&Some("next".to_string())).unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=2");
-//! assert_eq!(val.get(&Some("last".to_string())).unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
+//! let links = parse_link_header::parse_with_rel(link_header).unwrap();
+//! assert_eq!(links.len(), 2);
+//! assert_eq!(links.get("next").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=2");
+//! assert_eq!(links.get("last").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
 //! ```
 //!
-//! The parsed value is a `Result<HashMap<Option<Rel>, Link>, Error>` (aka a
-//! [`LinkMap`]), which `Rel` and `Link` is:
+//! ## RFC 8187 Extended Parameters
+//!
+//! Use [`Link::ext_param`] or [`Link::title`] to decode RFC 8187 parameters on demand:
 //!
 //! ```rust
-//! use std::collections::HashMap;
+//! let link_header = r#"<https://example.com/doc>; rel="next"; title*=UTF-8'en'hello%20world"#;
+//! let links = parse_link_header::parse(link_header).unwrap();
 //!
-//! #[cfg(not(feature = "url"))]
-//! use http::Uri;
-//!
-//! #[cfg(feature = "url")]
-//! use url::Url as Uri;
-//!
-//! #[derive(Debug, PartialEq)]
-//! pub struct Link {
-//!     pub uri: Uri,
-//!     pub raw_uri: String,
-//!     pub queries: HashMap<String, String>,
-//!     pub params: HashMap<String, String>,
-//! }
-//!
-//! type Rel = String;
+//! assert_eq!(links[0].title().as_deref(), Some("hello world"));
+//! let ext = links[0].ext_param("title*").unwrap();
+//! assert_eq!(ext.language.as_deref(), Some("en"));
+//! assert_eq!(ext.value, "hello world");
 //! ```
-//!
-//! Note that according to <https://tools.ietf.org/html/rfc8288#section-3.3> (October 2017),
-//! **the rel parameter must be present**. That's why the key of `HashMap<Option<Rel>, Link>` is `Option<Rel>`.
-//! So if you find that the key is `None`, check if you specified the `rel` type.
-//!
-//! ## parse_with_rel
-//!
-//! > Version >= 0.3.0
-//!
-//! Alternatively, use the `parse_with_rel()` function to get a `HashMap<String, Link>` (aka a [`RelLinkMap`]), as in:
-//!
-//! ```rust
-//! let link_header = r#"<https://api.github.com/repositories/41986369/contributors?page=2>; rel="next", <https://api.github.com/repositories/41986369/contributors?page=14>; rel="last""#;
-//!
-//! let res = parse_link_header::parse_with_rel(link_header);
-//! assert!(res.is_ok());
-//!
-//! let val = res.unwrap();
-//! assert_eq!(val.len(), 2);
-//! assert_eq!(val.get("next").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=2");
-//! assert_eq!(val.get("last").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
-//! ```
-//!
-//! You can use this function if you ensure that the `rel` parameter is present in the header.
 //!
 //! ## Feature: `url`
 //!
-//! > Version >= 0.3.0
-//!
-//! If the `url` feature is enabled, the `uri` field in struct [`parse_link_header::Link`](struct.Link.html) will be
-//! of type `url::Url` from the [url crate](https://crates.io/crates/url), rather than the `http::uri::Uri` it normally is.
-//! This allows integration with other libraries that use the url crate, such as [reqwest](https://crates.io/crates/reqwest).
+//! If the `url` feature is enabled, the `uri` field in [`Link`] will be of type `url::Url` from
+//! the [url crate](https://crates.io/crates/url), rather than `http::uri::Uri`.
+//! This allows integration with other libraries that use the `url` crate, such as
+//! [reqwest](https://crates.io/crates/reqwest).
 //!
 //! ```toml
 //! [dependencies]
-//! parse_link_header = { version = "0.4", default-features = false, features = ["url"] }
+//! parse_link_header = { version = "0.5", default-features = false, features = ["url"] }
 //! ```
 //!
-//! **NOTE:** This implicitly disables support for relative refs, as URLs do not support relative refs (whereas URIs do).
-
-#![allow(clippy::derive_partial_eq_without_eq)]
+//! **NOTE:** This implicitly disables support for relative refs, as URLs do not support relative
+//! refs (whereas URIs do).
 
 mod error;
+mod ext_value;
 mod parser;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 pub use error::{Error, ErrorKind, Result};
+pub use ext_value::ExtValue;
 
 #[cfg(all(not(feature = "http"), not(feature = "url")))]
 compile_error!("At least one of the `http` or `url` features must be enabled.");
@@ -121,7 +92,7 @@ pub(crate) use url::Url as Uri;
 ///
 /// This stores the raw URI found in the header, as well as parsed forms of that URI (including the
 /// queries) and any parameters associated with this URI.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
     /// A parsed form of the URI
     pub uri: Uri,
@@ -129,40 +100,104 @@ pub struct Link {
     /// The raw text string of the URI
     pub raw_uri: String,
 
-    /// A `HashMap` of the query part of the URI (in the form of key=value)
+    /// A `HashMap` of the query part of the URI (in the form of `key=value`, or `key=""` for
+    /// valueless flags)
     pub queries: HashMap<String, String>,
 
-    /// A `HashMap` of the parameters associated with this URI. The most common is `rel`,
-    /// indicating the relationship between the current HTTP data being fetched and the URI in this
-    /// `Link:` header.
-    pub params: HashMap<String, String>,
+    /// An ordered list of `(name, value)` parameters associated with this URI.
+    ///
+    /// Preserves original parameter name casing, duplicate parameters (e.g. `hreflang`), and
+    /// valueless parameters (`None`, e.g. `crossorigin`).
+    pub params: Vec<(String, Option<String>)>,
+}
+
+impl Link {
+    /// Returns an iterator over the relation types declared in the first `rel` parameter,
+    /// split on ASCII whitespace per RFC 8288 Section 3.3.
+    pub fn rels(&self) -> impl Iterator<Item = &str> {
+        self.param("rel")
+            .into_iter()
+            .flat_map(str::split_ascii_whitespace)
+    }
+
+    /// Returns the value of the first parameter matching `name` (ASCII case-insensitive),
+    /// or `None` if no matching parameter exists or the first match has no value.
+    pub fn param(&self, name: &str) -> Option<&str> {
+        self.params
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .and_then(|(_, v)| v.as_deref())
+    }
+
+    /// Returns an iterator over all non-empty values for parameters matching `name`
+    /// (ASCII case-insensitive), useful for repeatable parameters such as `hreflang`.
+    pub fn param_values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+        self.params.iter().filter_map(move |(k, v)| {
+            if k.eq_ignore_ascii_case(name) {
+                v.as_deref()
+            } else {
+                None
+            }
+        })
+    }
+
+    /// Returns `true` if a parameter matching `name` (ASCII case-insensitive) is present,
+    /// regardless of whether it has a value (useful for flag parameters such as `crossorigin`).
+    pub fn has_param(&self, name: &str) -> bool {
+        self.params
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case(name))
+    }
+
+    /// Looks up a parameter matching `name` (ASCII case-insensitive) and decodes it as an
+    /// RFC 8187 extended parameter value (`charset'language'value`).
+    pub fn ext_param(&self, name: &str) -> Option<ExtValue> {
+        self.param(name).and_then(ExtValue::parse)
+    }
+
+    /// Returns the link's title per RFC 8288 Section 3.4.1: prefers a valid RFC 8187 `title*`
+    /// parameter if present, falling back to `title`.
+    pub fn title(&self) -> Option<Cow<'_, str>> {
+        if let Some(ext) = self.ext_param("title*") {
+            return Some(Cow::Owned(ext.value));
+        }
+        self.param("title").map(Cow::Borrowed)
+    }
 }
 
 type Rel = String;
 
-/// Type alias for the parsed data returned as a `HashMap` with a key of `Option<Rel>`.
-///
-/// This is different from [`RelLinkMap`] which has a key of `Rel`.
-pub type LinkMap = HashMap<Option<Rel>, Link>;
-
 /// Type alias for the parsed data returned as a `HashMap` where the `rel` parameter is required to
 /// be present.
-///
-/// This is different from the [`LinkMap`] which has a key of `Option<Rel>`.
 pub type RelLinkMap = HashMap<Rel, Link>;
 
-/// Parse link header into a [`RelLinkMap`].
-///
-/// Takes a `&str` which is the value of the HTTP `Link:` header, attempts to parse it, and returns
-/// a `Result<RelLinkMap>` which represents the mapping between the relationship and the link entry.
-pub fn parse_with_rel(link_header: &str) -> Result<RelLinkMap> {
-    parser::parse_with(link_header, |x| x.ok_or(Error(ErrorKind::MissingRel)))
+/// Parse a `Link` header into a lossless list of [`Link`] entries, preserving order, duplicate
+/// `rel`s, duplicate parameters, and valueless parameters.
+pub fn parse(link_header: &str) -> Result<Vec<Link>> {
+    parser::parse_links(link_header)
 }
 
-/// Parse link header into a [`LinkMap`].
+/// Parse a `Link` header into a [`RelLinkMap`].
 ///
 /// Takes a `&str` which is the value of the HTTP `Link:` header, attempts to parse it, and returns
-/// a `Result<LinkMap>` which represents the mapping between the relationship and the link entry.
-pub fn parse(link_header: &str) -> Result<LinkMap> {
-    parser::parse_with(link_header, Ok)
+/// a `Result<RelLinkMap>` mapping each relation type to its [`Link`] entry.
+///
+/// Returns [`ErrorKind::MissingRel`] if any entry lacks a `rel` parameter value. If an entry
+/// declares multiple whitespace-separated relation types (e.g. `rel="next prefetch"`), it is
+/// indexed under each relation type.
+pub fn parse_with_rel(link_header: &str) -> Result<RelLinkMap> {
+    let links = parse(link_header)?;
+    let mut map = HashMap::with_capacity(links.len());
+
+    for link in links {
+        let mut rels: Vec<String> = link.rels().map(str::to_owned).collect();
+        let last = rels.pop().ok_or(Error(ErrorKind::MissingRel))?;
+
+        for rel in rels {
+            map.insert(rel, link.clone());
+        }
+        map.insert(last, link);
+    }
+
+    Ok(map)
 }

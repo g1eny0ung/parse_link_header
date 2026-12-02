@@ -1,0 +1,84 @@
+/// A decoded RFC 8187 extended parameter value (`charset'language'value`).
+///
+/// Extended parameters (such as `title*`) allow non-ASCII characters and optional language tags
+/// in HTTP header fields, e.g. `title*=UTF-8'en'hello%20world`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtValue {
+    /// The character encoding name (for example, `"UTF-8"` or `"ISO-8859-1"`).
+    pub charset: String,
+
+    /// Optional BCP 47 language tag (for example, `Some("en")` or `None`).
+    pub language: Option<String>,
+
+    /// The percent-decoded parameter value.
+    pub value: String,
+}
+
+impl ExtValue {
+    /// Parses an RFC 8187 `ext-value` string (`charset "'" [ language ] "'" value-chars`).
+    ///
+    /// Supports `UTF-8` and `ISO-8859-1` character sets (case-insensitive). Returns `None` if the
+    /// input does not follow RFC 8187 syntax, contains invalid percent-encoding, uses an
+    /// unsupported charset, or is not valid UTF-8 when `charset` is `UTF-8`.
+    pub fn parse(input: &str) -> Option<Self> {
+        let (charset, rest) = input.split_once('\'')?;
+        let (lang, encoded) = rest.split_once('\'')?;
+
+        if charset.is_empty() {
+            return None;
+        }
+
+        let bytes = percent_decode(encoded)?;
+        let value = if charset.eq_ignore_ascii_case("utf-8") {
+            String::from_utf8(bytes).ok()?
+        } else if charset.eq_ignore_ascii_case("iso-8859-1") {
+            bytes.into_iter().map(char::from).collect()
+        } else {
+            return None;
+        };
+
+        let language = if lang.is_empty() {
+            None
+        } else {
+            Some(lang.to_string())
+        };
+
+        Some(Self {
+            charset: charset.to_string(),
+            language,
+            value,
+        })
+    }
+}
+
+fn percent_decode(input: &str) -> Option<Vec<u8>> {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hi = decode_hex(bytes[i + 1])?;
+            let lo = decode_hex(bytes[i + 2])?;
+            out.push((hi << 4) | lo);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+
+    Some(out)
+}
+
+fn decode_hex(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}

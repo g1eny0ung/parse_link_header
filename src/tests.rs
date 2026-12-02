@@ -5,27 +5,17 @@ use crate::*;
 #[test]
 fn parse_link_header_works() {
     let link_header = r#"<https://api.github.com/repositories/41986369/contributors?page=2>; rel="next", <https://api.github.com/repositories/41986369/contributors?page=14>; rel="last""#;
-    let mut expected = HashMap::new();
-
-    expected.insert(
-        Some("next".to_string()),
+    let expected = vec![
         Link {
             uri: "https://api.github.com/repositories/41986369/contributors?page=2"
                 .parse()
                 .unwrap(),
             raw_uri: "https://api.github.com/repositories/41986369/contributors?page=2".to_string(),
             queries: [("page".to_string(), "2".to_string())]
-                .iter()
-                .cloned()
+                .into_iter()
                 .collect(),
-            params: [("rel".to_string(), "next".to_string())]
-                .iter()
-                .cloned()
-                .collect(),
+            params: vec![("rel".to_string(), Some("next".to_string()))],
         },
-    );
-    expected.insert(
-        Some("last".to_string()),
         Link {
             uri: "https://api.github.com/repositories/41986369/contributors?page=14"
                 .parse()
@@ -33,39 +23,25 @@ fn parse_link_header_works() {
             raw_uri: "https://api.github.com/repositories/41986369/contributors?page=14"
                 .to_string(),
             queries: [("page".to_string(), "14".to_string())]
-                .iter()
-                .cloned()
+                .into_iter()
                 .collect(),
-            params: [("rel".to_string(), "last".to_string())]
-                .iter()
-                .cloned()
-                .collect(),
+            params: vec![("rel".to_string(), Some("last".to_string()))],
         },
-    );
+    ];
 
     let parsed = parse(link_header).unwrap();
-
     assert_eq!(expected, parsed);
 
     #[cfg(not(feature = "url"))]
     {
-        let mut rel_link_expected = HashMap::new();
-
-        rel_link_expected.insert(
-            Some("foo/bar".to_string()),
-            Link {
-                uri: "/foo/bar".parse().unwrap(),
-                raw_uri: "/foo/bar".to_string(),
-                queries: HashMap::new(),
-                params: [("rel".to_string(), "foo/bar".to_string())]
-                    .iter()
-                    .cloned()
-                    .collect(),
-            },
-        );
+        let rel_link_expected = vec![Link {
+            uri: "/foo/bar".parse().unwrap(),
+            raw_uri: "/foo/bar".to_string(),
+            queries: HashMap::new(),
+            params: vec![("rel".to_string(), Some("foo/bar".to_string()))],
+        }];
 
         let rel_link_parsed = parse(r#"</foo/bar>; rel="foo/bar""#).unwrap();
-
         assert_eq!(rel_link_expected, rel_link_parsed);
     }
 }
@@ -83,13 +59,9 @@ fn parse_with_rel_works() {
                 .unwrap(),
             raw_uri: "https://api.github.com/repositories/41986369/contributors?page=2".to_string(),
             queries: [("page".to_string(), "2".to_string())]
-                .iter()
-                .cloned()
+                .into_iter()
                 .collect(),
-            params: [("rel".to_string(), "next".to_string())]
-                .iter()
-                .cloned()
-                .collect(),
+            params: vec![("rel".to_string(), Some("next".to_string()))],
         },
     );
     expected.insert(
@@ -101,63 +73,55 @@ fn parse_with_rel_works() {
             raw_uri: "https://api.github.com/repositories/41986369/contributors?page=14"
                 .to_string(),
             queries: [("page".to_string(), "14".to_string())]
-                .iter()
-                .cloned()
+                .into_iter()
                 .collect(),
-            params: [("rel".to_string(), "last".to_string())]
-                .iter()
-                .cloned()
-                .collect(),
+            params: vec![("rel".to_string(), Some("last".to_string()))],
         },
     );
 
     let parsed = parse_with_rel(link_header).unwrap();
-
     assert_eq!(expected, parsed);
 
     #[cfg(not(feature = "url"))]
     {
         let mut rel_link_expected = HashMap::new();
-
         rel_link_expected.insert(
             "foo/bar".to_string(),
             Link {
                 uri: "/foo/bar".parse().unwrap(),
                 raw_uri: "/foo/bar".to_string(),
                 queries: HashMap::new(),
-                params: [("rel".to_string(), "foo/bar".to_string())]
-                    .iter()
-                    .cloned()
-                    .collect(),
+                params: vec![("rel".to_string(), Some("foo/bar".to_string()))],
             },
         );
 
         let rel_link_parsed = parse_with_rel(r#"</foo/bar>; rel="foo/bar""#).unwrap();
-
         assert_eq!(rel_link_expected, rel_link_parsed);
     }
 }
 
 #[test]
 fn parse_link_header_should_err() {
-    assert_eq!(parse("<>"), Err(Error(ErrorKind::InvalidURI)));
+    let err = parse("<>").unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::InvalidURI);
 }
 
 #[test]
 fn parse_with_rel_should_err() {
-    assert_eq!(
-        parse_with_rel(r#"<http://local.host/foo/bar>; type="foo/bar""#),
-        Err(Error(ErrorKind::MissingRel))
-    );
+    let err = parse_with_rel(r#"<http://local.host/foo/bar>; type="foo/bar""#).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::MissingRel);
+
+    let err = parse_with_rel(r#"<http://local.host/foo/bar>; rel="   ""#).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::MissingRel);
+
+    let err = parse_with_rel(r#"<http://local.host/foo/bar>; rel"#).unwrap_err();
+    assert_eq!(err.kind(), ErrorKind::MissingRel);
 }
 
 #[test]
 fn sentry_paginating_results() {
     let link_header = r#"<https://sentry.io/api/0/projects/1/groups/?&cursor=1420837590:0:1>; rel="previous"; results="false", <https://sentry.io/api/0/projects/1/groups/?&cursor=1420837533:0:0>; rel="next"; results="true""#;
-    let mut expected = HashMap::new();
-
-    expected.insert(
-        Some("previous".to_string()),
+    let expected = vec![
         Link {
             uri: "https://sentry.io/api/0/projects/1/groups/?&cursor=1420837590:0:1"
                 .parse()
@@ -165,21 +129,13 @@ fn sentry_paginating_results() {
             raw_uri: "https://sentry.io/api/0/projects/1/groups/?&cursor=1420837590:0:1"
                 .to_string(),
             queries: [("cursor".to_string(), "1420837590:0:1".to_string())]
-                .iter()
-                .cloned()
+                .into_iter()
                 .collect(),
-            params: [
-                ("rel".to_string(), "previous".to_string()),
-                ("results".to_string(), "false".to_string()),
-            ]
-            .iter()
-            .cloned()
-            .collect(),
+            params: vec![
+                ("rel".to_string(), Some("previous".to_string())),
+                ("results".to_string(), Some("false".to_string())),
+            ],
         },
-    );
-
-    expected.insert(
-        Some("next".to_string()),
         Link {
             uri: "https://sentry.io/api/0/projects/1/groups/?&cursor=1420837533:0:0"
                 .parse()
@@ -187,58 +143,32 @@ fn sentry_paginating_results() {
             raw_uri: "https://sentry.io/api/0/projects/1/groups/?&cursor=1420837533:0:0"
                 .to_string(),
             queries: [("cursor".to_string(), "1420837533:0:0".to_string())]
-                .iter()
-                .cloned()
+                .into_iter()
                 .collect(),
-            params: [
-                ("rel".to_string(), "next".to_string()),
-                ("results".to_string(), "true".to_string()),
-            ]
-            .iter()
-            .cloned()
-            .collect(),
+            params: vec![
+                ("rel".to_string(), Some("next".to_string())),
+                ("results".to_string(), Some("true".to_string())),
+            ],
         },
-    );
+    ];
 
     let parsed = parse(link_header).unwrap();
-
     assert_eq!(expected, parsed);
 }
 
 #[test]
-fn test_error_display() {
-    assert_eq!(
-        format!("{}", Error(ErrorKind::InternalError)),
-        "internal parser error"
-    );
+fn test_error_display_and_kind() {
+    let invalid_uri = Error(ErrorKind::InvalidURI);
+    assert_eq!(invalid_uri.kind(), ErrorKind::InvalidURI);
+    assert_eq!(format!("{}", invalid_uri), "unable to parse URI component");
 
-    assert_eq!(
-        format!("{}", Error(ErrorKind::InvalidURI)),
-        "unable to parse URI component"
-    );
+    let malformed = Error(ErrorKind::MalformedParam);
+    assert_eq!(malformed.kind(), ErrorKind::MalformedParam);
+    assert_eq!(format!("{}", malformed), "malformed parameter list");
 
-    assert_eq!(
-        format!("{}", Error(ErrorKind::MalformedParam)),
-        "malformed parameter list"
-    );
-
-    assert_eq!(
-        format!("{}", Error(ErrorKind::MalformedQuery)),
-        "malformed URI query"
-    );
-
-    assert_eq!(
-        format!("{}", Error(ErrorKind::MissingRel)),
-        "missing 'rel' parameter"
-    );
-}
-
-#[test]
-fn test_error_from() {
-    let e1 = Error(ErrorKind::InternalError);
-    let e2 = Error::from(&e1);
-
-    assert_eq!(e1, e2);
+    let missing_rel = Error(ErrorKind::MissingRel);
+    assert_eq!(missing_rel.kind(), ErrorKind::MissingRel);
+    assert_eq!(format!("{}", missing_rel), "missing 'rel' parameter");
 }
 
 #[test]
@@ -254,13 +184,13 @@ fn quoted_string_with_commas_semicolons_spaces_and_escapes() {
     let next = parsed.get("next").unwrap();
     assert_eq!(next.raw_uri, "https://example.com/1");
     assert_eq!(
-        next.params.get("title").map(String::as_str),
+        next.param("title"),
         Some(r#"a, b; c=d <e> "quoted" \ slash"#)
     );
 
     let last = parsed.get("last").unwrap();
     assert_eq!(last.raw_uri, "https://example.com/2");
-    assert_eq!(last.params.get("title").map(String::as_str), Some(""));
+    assert_eq!(last.param("title"), Some(""));
 }
 
 #[test]
@@ -270,38 +200,140 @@ fn unquoted_token_params_and_whitespace() {
 
     assert_eq!(parsed.len(), 2);
     assert_eq!(parsed.get("next").unwrap().raw_uri, "https://example.com/1");
-    assert_eq!(
-        parsed
-            .get("next")
-            .unwrap()
-            .params
-            .get("title")
-            .map(String::as_str),
-        Some("page2")
-    );
+    assert_eq!(parsed.get("next").unwrap().param("title"), Some("page2"));
     assert_eq!(parsed.get("last").unwrap().raw_uri, "https://example.com/2");
 }
 
 #[test]
-fn case_insensitive_rel_preserves_param_key_case() {
+fn case_insensitive_param_lookup_preserves_original_key_case() {
     let link_header = r#"<https://example.com/1>; REL="next"; Title="Hello World""#;
     let parsed = parse_with_rel(link_header).unwrap();
 
     let next = parsed.get("next").unwrap();
-    assert_eq!(next.params.get("REL").map(String::as_str), Some("next"));
     assert_eq!(
-        next.params.get("Title").map(String::as_str),
-        Some("Hello World")
+        next.params,
+        vec![
+            ("REL".to_string(), Some("next".to_string())),
+            ("Title".to_string(), Some("Hello World".to_string())),
+        ]
     );
+    assert_eq!(next.param("rel"), Some("next"));
+    assert_eq!(next.param("title"), Some("Hello World"));
 }
 
 #[test]
-fn duplicate_rel_uses_first_occurrence() {
-    let link_header = r#"<https://example.com/1>; rel="first"; rel="second""#;
-    let parsed = parse_with_rel(link_header).unwrap();
+fn early_hints_duplicate_rels_and_valueless_params() {
+    let link_header = r#"<https://example.com/app.css>; rel=preload; as=style, <https://example.com/app.js>; rel=preload; as=script; crossorigin"#;
+    let links = parse(link_header).unwrap();
 
-    assert!(parsed.contains_key("first"));
-    assert!(!parsed.contains_key("second"));
+    assert_eq!(links.len(), 2);
+    assert_eq!(links[0].raw_uri, "https://example.com/app.css");
+    assert_eq!(links[0].rels().collect::<Vec<_>>(), vec!["preload"]);
+    assert_eq!(links[0].param("as"), Some("style"));
+    assert!(!links[0].has_param("crossorigin"));
+
+    assert_eq!(links[1].raw_uri, "https://example.com/app.js");
+    assert_eq!(links[1].rels().collect::<Vec<_>>(), vec!["preload"]);
+    assert_eq!(links[1].param("as"), Some("script"));
+    assert!(links[1].has_param("crossorigin"));
+    assert!(links[1].has_param("CrossOrigin"));
+    assert_eq!(links[1].param("crossorigin"), None);
+}
+
+#[test]
+fn multi_value_rel_in_parse_and_parse_with_rel() {
+    let link_header =
+        r#"<https://example.com/1>; rel="next prefetch", <https://example.com/2>; rel="last""#;
+
+    let links = parse(link_header).unwrap();
+    assert_eq!(
+        links[0].rels().collect::<Vec<_>>(),
+        vec!["next", "prefetch"]
+    );
+
+    let map = parse_with_rel(link_header).unwrap();
+    assert_eq!(map.len(), 3);
+    assert_eq!(map.get("next"), map.get("prefetch"));
+    assert_eq!(map.get("next").unwrap().raw_uri, "https://example.com/1");
+    assert_eq!(map.get("last").unwrap().raw_uri, "https://example.com/2");
+}
+
+#[test]
+fn duplicate_params_and_first_rel_precedence() {
+    let link_header =
+        r#"<https://example.com/1>; rel="first"; rel="second"; hreflang=en; HrefLang=de"#;
+    let links = parse(link_header).unwrap();
+
+    assert_eq!(links[0].rels().collect::<Vec<_>>(), vec!["first"]);
+    assert_eq!(
+        links[0].param_values("hreflang").collect::<Vec<_>>(),
+        vec!["en", "de"]
+    );
+    assert_eq!(links[0].param("hreflang"), Some("en"));
+}
+
+#[test]
+fn rfc8187_ext_value_decoding_and_title_fallback() {
+    let link_header = concat!(
+        r#"<https://example.com/1>; rel="next"; title="fallback"; title*=UTF-8'en'hello%20%E4%B8%96%E7%95%8C, "#,
+        r#"<https://example.com/2>; rel="prev"; title*=iso-8859-1''caf%E9, "#,
+        r#"<https://example.com/3>; rel="first"; title="plain"; title*=invalid, "#,
+        r#"<https://example.com/4>; rel="last"; title*=UTF-8''%ZZ"#
+    );
+
+    let links = parse(link_header).unwrap();
+    assert_eq!(links.len(), 4);
+
+    let ext0 = links[0].ext_param("title*").unwrap();
+    assert_eq!(
+        ext0,
+        ExtValue {
+            charset: "UTF-8".to_string(),
+            language: Some("en".to_string()),
+            value: "hello 世界".to_string(),
+        }
+    );
+    assert_eq!(links[0].title().as_deref(), Some("hello 世界"));
+
+    let ext1 = links[1].ext_param("title*").unwrap();
+    assert_eq!(
+        ext1,
+        ExtValue {
+            charset: "iso-8859-1".to_string(),
+            language: None,
+            value: "café".to_string(),
+        }
+    );
+    assert_eq!(links[1].title().as_deref(), Some("café"));
+
+    // Invalid title* falls back to plain title
+    assert_eq!(links[2].ext_param("title*"), None);
+    assert_eq!(links[2].title().as_deref(), Some("plain"));
+
+    // Invalid percent encoding yields None
+    assert_eq!(links[3].ext_param("title*"), None);
+    assert_eq!(links[3].title(), None);
+
+    // Direct ExtValue::parse edge cases
+    assert_eq!(ExtValue::parse("''abc"), None);
+    assert_eq!(ExtValue::parse("SHIFT_JIS'ja'abc"), None);
+    assert_eq!(ExtValue::parse("UTF-8''%FF"), None);
+    assert_eq!(ExtValue::parse("UTF-8''%2"), None);
+}
+
+#[test]
+fn rfc3986_query_edge_cases() {
+    let link_header =
+        r#"<https://example.com/items?debug&page=2&&empty=&>, <https://example.com/empty?>"#;
+    let links = parse(link_header).unwrap();
+    assert_eq!(links.len(), 2);
+
+    assert_eq!(links[0].queries.get("debug").map(String::as_str), Some(""));
+    assert_eq!(links[0].queries.get("page").map(String::as_str), Some("2"));
+    assert_eq!(links[0].queries.get("empty").map(String::as_str), Some(""));
+    assert_eq!(links[0].queries.len(), 3);
+
+    assert!(links[1].queries.is_empty());
 }
 
 #[test]
@@ -347,11 +379,7 @@ fn malformed_inputs_return_errors_without_panicking() {
         Err(Error(ErrorKind::MalformedParam))
     );
 
-    // Valueless param, trailing semicolon, empty unquoted value, junk after quote
-    assert_eq!(
-        parse(r#"<https://example.com/1>; rel="next"; crossorigin"#),
-        Err(Error(ErrorKind::MalformedParam))
-    );
+    // Trailing semicolon, empty unquoted value, junk after param name or quote
     assert_eq!(
         parse(r#"<https://example.com/1>; rel="next";"#),
         Err(Error(ErrorKind::MalformedParam))
@@ -364,10 +392,8 @@ fn malformed_inputs_return_errors_without_panicking() {
         parse(r#"<https://example.com/1>; rel="next"junk"#),
         Err(Error(ErrorKind::MalformedParam))
     );
-
-    // Malformed query
     assert_eq!(
-        parse(r#"<https://example.com/1?badquery>; rel="next""#),
-        Err(Error(ErrorKind::MalformedQuery))
+        parse(r#"<https://example.com/1>; foo bar"#),
+        Err(Error(ErrorKind::MalformedParam))
     );
 }
