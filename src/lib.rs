@@ -95,7 +95,7 @@
 //! parse_link_header = { version = "0.4", default-features = false, features = ["url"] }
 //! ```
 //!
-//! **NOTE:** This implicitly disabled support for relative refs, as URLs do not support relative refs (whereas URIs do).
+//! **NOTE:** This implicitly disables support for relative refs, as URLs do not support relative refs (whereas URIs do).
 
 #![allow(clippy::derive_partial_eq_without_eq)]
 
