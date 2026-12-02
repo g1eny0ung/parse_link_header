@@ -9,16 +9,23 @@ A zero-dependency library for parsing HTTP `Link` headers ([RFC 8288](https://da
 
 <!-- toc -->
 
+- [Migrating from 0.4.x to 0.5.0](#migrating-from-04x-to-050)
 - [How to use](#how-to-use)
   - [Example (`parse`)](#example-parse)
   - [`parse_with_rel`](#parse_with_rel)
   - [RFC 8187 extended parameters](#rfc-8187-extended-parameters)
 - [Feature: `url`](#feature-url)
-- [Migrating from 0.4.x to 0.5.0](#migrating-from-04x-to-050)
 - [How to contribute](#how-to-contribute)
 - [License](#license)
 
 <!-- tocstop -->
+
+## Migrating from 0.4.x to 0.5.0
+
+- `parse()` now returns `Result<Vec<Link>>` instead of `Result<HashMap<Option<Rel>, Link>>` (`LinkMap` was removed). If you only need a `rel`-keyed map for pagination, use `parse_with_rel()`.
+- `Link.params` changed from `HashMap<String, String>` to `Vec<(String, Option<String>)>`. Use `link.param("key")`, `link.param_values("key")`, and `link.has_param("key")` for convenient case-insensitive access.
+- `ErrorKind` is now `#[non_exhaustive]` and exposes `Error::kind()`. `ErrorKind::InternalError`, `ErrorKind::MalformedQuery`, and `From<&Error>` were removed.
+- Minimum Supported Rust Version (MSRV) is explicitly declared as `1.65`.
 
 ## How to use
 
@@ -108,13 +115,6 @@ parse_link_header = { version = "0.5", default-features = false, features = ["ur
 ```
 
 **NOTE:** This implicitly disables support for relative refs, as URLs do not support relative refs (whereas URIs do).
-
-## Migrating from 0.4.x to 0.5.0
-
-- `parse()` now returns `Result<Vec<Link>>` instead of `Result<HashMap<Option<Rel>, Link>>` (`LinkMap` was removed). If you only need a `rel`-keyed map for pagination, use `parse_with_rel()`.
-- `Link.params` changed from `HashMap<String, String>` to `Vec<(String, Option<String>)>`. Use `link.param("key")`, `link.param_values("key")`, and `link.has_param("key")` for convenient case-insensitive access.
-- `ErrorKind` is now `#[non_exhaustive]` and exposes `Error::kind()`. `ErrorKind::InternalError`, `ErrorKind::MalformedQuery`, and `From<&Error>` were removed.
-- Minimum Supported Rust Version (MSRV) is explicitly declared as `1.65`.
 
 ## How to contribute
 
