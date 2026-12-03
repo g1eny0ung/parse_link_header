@@ -25,7 +25,6 @@ A zero-dependency library for parsing HTTP `Link` headers ([RFC 8288](https://da
 - `parse()` now returns `Result<Vec<Link>>` instead of `Result<HashMap<Option<Rel>, Link>>` (`LinkMap` was removed). If you only need a `rel`-keyed map for pagination, use `parse_with_rel()`.
 - `Link.params` changed from `HashMap<String, String>` to `Vec<(String, Option<String>)>`. Use `link.param("key")`, `link.param_values("key")`, and `link.has_param("key")` for convenient case-insensitive access.
 - `ErrorKind` is now `#[non_exhaustive]` and exposes `Error::kind()`. `ErrorKind::InternalError`, `ErrorKind::MalformedQuery`, and `From<&Error>` were removed.
-- Minimum Supported Rust Version (MSRV) is explicitly declared as `1.65`.
 
 ## How to use
 

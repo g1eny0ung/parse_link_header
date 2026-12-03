@@ -15,7 +15,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add ergonomic helper methods on `Link`: `rels()`, `param()`, `param_values()`, `has_param()`, `ext_param()`, and `title()`.
 - Add zero-dependency RFC 8187 extended parameter decoder (`ExtValue::parse`, supporting `UTF-8` and `ISO-8859-1`).
 - Add `Error::kind()` and derive `Clone` on `Link` and `Eq` on `Link`, `Error`, and `ErrorKind`.
-- Declare explicit MSRV (`rust-version = "1.65"`).
 
 ### Changed (Breaking)
 
