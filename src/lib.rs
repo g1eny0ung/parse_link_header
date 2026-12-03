@@ -8,7 +8,7 @@
 //!
 //! The parsed value of version 0.1 refers to the return value of <https://github.com/thlorenz/parse-link-header>, which is a `HashMap` with the same structure.
 //!
-//! **So if you want to parse `relative ref`, please use version `>=0.2`.**
+//! **So if you want to parse `relative ref` (default mode follows `http::Uri`), please use version `>=0.2`.**
 //!
 //! **Or if you don't care about `relative ref` and want a simple `HashMap<String, HashMap<String, String>>` result, you can use version `0.1`.**
 //!
@@ -95,7 +95,8 @@
 //! parse_link_header = { version = "0.4", default-features = false, features = ["url"] }
 //! ```
 //!
-//! **NOTE:** This implicitly disables support for relative refs, as URLs do not support relative refs (whereas URIs do).
+//! **NOTE:** Enabling `url` disables relative references, since `url::Url` only accepts absolute
+//! URLs (with the default `http` feature, URI parsing follows `http::Uri`).
 
 #![allow(clippy::derive_partial_eq_without_eq)]
 
@@ -129,7 +130,8 @@ pub struct Link {
     /// The raw text string of the URI
     pub raw_uri: String,
 
-    /// A `HashMap` of the query part of the URI (in the form of key=value)
+    /// A `HashMap` of the query part of the URI (in the form of `key=value`, or `key=""` for
+    /// valueless flags)
     pub queries: HashMap<String, String>,
 
     /// A `HashMap` of the parameters associated with this URI. The most common is `rel`,

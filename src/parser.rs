@@ -128,6 +128,16 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// Returns true for RFC 8288 target attributes / parameters where only the first occurrence
+/// should be read when repeated.
+fn is_single_value_param(name: &str) -> bool {
+    name.eq_ignore_ascii_case("rel")
+        || name.eq_ignore_ascii_case("title")
+        || name.eq_ignore_ascii_case("title*")
+        || name.eq_ignore_ascii_case("media")
+        || name.eq_ignore_ascii_case("type")
+}
+
 /// Generic parser function.
 ///
 /// Does the actual parsing work, and then uses make_key() to process the HashMap key into the
@@ -155,16 +165,16 @@ where
         let uri: Uri = raw_uri.parse().or(Err(Error(ErrorKind::InvalidURI)))?;
 
         let mut queries = HashMap::new();
-        if let Some(query) = uri
-            .query()
-            // skip leading ampersand
-            .map(|query| query.trim_start_matches('&'))
-        {
-            // split each query and extract as (key, value) pairs
-            for q in query.split('&') {
-                let (key, val) = q.split_once('=').ok_or(Error(ErrorKind::MalformedQuery))?;
-
-                queries.insert(key.to_string(), val.to_string());
+        if let Some(query) = uri.query() {
+            for q in query.split('&').filter(|q| !q.is_empty()) {
+                match q.split_once('=') {
+                    Some((key, val)) => {
+                        queries.insert(key.to_string(), val.to_string());
+                    }
+                    None => {
+                        queries.insert(q.to_string(), String::new());
+                    }
+                }
             }
         }
 
@@ -200,7 +210,12 @@ where
                     if key.eq_ignore_ascii_case("rel") && rel.is_none() {
                         rel = Some(val.clone());
                     }
-                    params.insert(key.to_string(), val);
+
+                    let skip_duplicate = is_single_value_param(key)
+                        && params.keys().any(|k: &String| k.eq_ignore_ascii_case(key));
+                    if !skip_duplicate {
+                        params.insert(key.to_string(), val);
+                    }
                 }
                 Some(_) => return Err(Error(ErrorKind::MalformedParam)),
             }

@@ -2,13 +2,13 @@ name: Rust
 
 on:
   push:
-    branches: [master]
+    branches: [master, 0.4.x]
     paths:
       - "**.rs"
       - "Cargo.toml"
       - ".github/workflows/rust.yml"
   pull_request:
-    branches: [master]
+    branches: [master, 0.4.x]
     paths:
       - "**.rs"
       - "Cargo.toml"
