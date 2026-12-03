@@ -64,10 +64,8 @@
 //! parse_link_header = { version = "0.5", default-features = false, features = ["url"] }
 //! ```
 //!
-//! **NOTE:** Enabling `url` disables relative references altogether. With the default `http`
-//! feature, `http::Uri` supports origin-form relative paths starting with `/` (such as `/page/2`),
-//! while non-leading-slash relative references (such as `page/2` or `?page=2`) return
-//! [`ErrorKind::InvalidURI`].
+//! **NOTE:** Enabling `url` disables relative references, since `url::Url` only accepts absolute
+//! URLs (with the default `http` feature, URI parsing follows `http::Uri`).
 
 mod error;
 mod ext_value;
