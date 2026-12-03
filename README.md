@@ -5,7 +5,7 @@
 ![Crates.io](https://img.shields.io/crates/v/parse_link_header)
 ![Crates.io](https://img.shields.io/crates/l/parse_link_header)
 
-A zero-dependency library for parsing HTTP `Link` headers ([RFC 8288](https://datatracker.ietf.org/doc/html/rfc8288)).
+A lightweight library for parsing HTTP `Link` headers ([RFC 8288](https://datatracker.ietf.org/doc/html/rfc8288)).
 
 <!-- toc -->
 

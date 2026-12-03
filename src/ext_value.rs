@@ -65,13 +65,25 @@ fn percent_decode(input: &str) -> Option<Vec<u8>> {
             let lo = decode_hex(bytes[i + 2])?;
             out.push((hi << 4) | lo);
             i += 3;
-        } else {
+        } else if is_attr_char(bytes[i]) {
             out.push(bytes[i]);
             i += 1;
+        } else {
+            return None;
         }
     }
 
     Some(out)
+}
+
+/// Returns true if `b` is a valid RFC 8187 Section 3.2.1 `attr-char`
+/// (`token` excluding `*`, `'`, and `%`).
+fn is_attr_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+        || matches!(
+            b,
+            b'!' | b'#' | b'$' | b'&' | b'+' | b'-' | b'.' | b'^' | b'_' | b'`' | b'|' | b'~'
+        )
 }
 
 fn decode_hex(b: u8) -> Option<u8> {

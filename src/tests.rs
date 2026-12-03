@@ -314,11 +314,25 @@ fn rfc8187_ext_value_decoding_and_title_fallback() {
     assert_eq!(links[3].ext_param("title*"), None);
     assert_eq!(links[3].title(), None);
 
+    // Unencoded '*' or other non-attr-char in title* must be rejected and fall back to title
+    let fallback_links =
+        parse(r#"<https://example.com/5>; rel="next"; title="Fallback"; title*=UTF-8''foo*bar"#)
+            .unwrap();
+    assert_eq!(fallback_links[0].ext_param("title*"), None);
+    assert_eq!(fallback_links[0].title().as_deref(), Some("Fallback"));
+
     // Direct ExtValue::parse edge cases
     assert_eq!(ExtValue::parse("''abc"), None);
     assert_eq!(ExtValue::parse("SHIFT_JIS'ja'abc"), None);
     assert_eq!(ExtValue::parse("UTF-8''%FF"), None);
     assert_eq!(ExtValue::parse("UTF-8''%2"), None);
+    assert_eq!(ExtValue::parse("UTF-8''foo*bar"), None);
+    assert_eq!(ExtValue::parse("UTF-8''foo bar"), None);
+    assert_eq!(ExtValue::parse("UTF-8''foo'bar"), None);
+    assert_eq!(
+        ExtValue::parse("UTF-8''foo%2Abar").map(|e| e.value),
+        Some("foo*bar".to_string())
+    );
 }
 
 #[test]

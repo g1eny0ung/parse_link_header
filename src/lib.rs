@@ -129,8 +129,8 @@ impl Link {
             .and_then(|(_, v)| v.as_deref())
     }
 
-    /// Returns an iterator over all non-empty values for parameters matching `name`
-    /// (ASCII case-insensitive), useful for repeatable parameters such as `hreflang`.
+    /// Returns an iterator over all values for parameters matching `name` (ASCII case-insensitive),
+    /// skipping valueless parameters (`None`). Useful for repeatable parameters such as `hreflang`.
     pub fn param_values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
         self.params.iter().filter_map(move |(k, v)| {
             if k.eq_ignore_ascii_case(name) {
