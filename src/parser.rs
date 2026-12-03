@@ -166,10 +166,7 @@ where
 
         let mut queries = HashMap::new();
         if let Some(query) = uri.query() {
-            for q in query.split('&') {
-                if q.is_empty() {
-                    continue;
-                }
+            for q in query.split('&').filter(|q| !q.is_empty()) {
                 match q.split_once('=') {
                     Some((key, val)) => {
                         queries.insert(key.to_string(), val.to_string());
@@ -214,12 +211,11 @@ where
                         rel = Some(val.clone());
                     }
 
-                    if is_single_value_param(key)
-                        && params.keys().any(|k: &String| k.eq_ignore_ascii_case(key))
-                    {
-                        continue;
+                    let skip_duplicate = is_single_value_param(key)
+                        && params.keys().any(|k: &String| k.eq_ignore_ascii_case(key));
+                    if !skip_duplicate {
+                        params.insert(key.to_string(), val);
                     }
-                    params.insert(key.to_string(), val);
                 }
                 Some(_) => return Err(Error(ErrorKind::MalformedParam)),
             }
