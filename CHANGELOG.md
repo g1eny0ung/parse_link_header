@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-03
+
+### Fixed
+
+- Decouple the returned `&str` lifetime of `Link::param_values()` from the `name` argument lifetime so values borrowed from `Link` remain usable after a temporary query name is dropped.
+
+### Changed
+
+- Skip duplicate relation names within a single `Link` in `parse_with_rel()` to avoid redundant `Link::clone()` calls.
+
+### Documentation
+
+- Clarify `Link::param()` documentation in rustdoc and `README.md` regarding valueless first matches and point to `Link::param_values()`.
+
 ## [0.5.0] - 2026-12-02
 
 ### Added

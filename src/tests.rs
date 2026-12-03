@@ -411,3 +411,41 @@ fn malformed_inputs_return_errors_without_panicking() {
         Err(Error(ErrorKind::MalformedParam))
     );
 }
+
+#[test]
+fn param_values_lifetime_decoupled_from_name() {
+    let links =
+        parse(r#"<https://example.com/doc>; rel=alternate; hreflang=en; hreflang=de"#).unwrap();
+    let link = &links[0];
+
+    let temp_name = String::from("hreflang");
+    let first_lang: Option<&str> = link.param_values(&temp_name).next();
+    drop(temp_name);
+    assert_eq!(first_lang, Some("en"));
+
+    let temp_name = String::from("HREFLANG");
+    let all_langs: Vec<&str> = link.param_values(&temp_name).collect();
+    drop(temp_name);
+    assert_eq!(all_langs, vec!["en", "de"]);
+}
+
+#[test]
+fn param_returns_none_when_first_match_is_valueless() {
+    let links = parse(r#"<https://example.com/1>; rel=next; foo; foo=bar; foo=baz"#).unwrap();
+    let link = &links[0];
+
+    assert!(link.has_param("foo"));
+    assert_eq!(link.param("foo"), None);
+    assert_eq!(
+        link.param_values("foo").collect::<Vec<_>>(),
+        vec!["bar", "baz"]
+    );
+}
+
+#[test]
+fn parse_with_rel_deduplicates_repeated_rels_within_link() {
+    let links = parse_with_rel(r#"<https://example.com/1>; rel="next next prev next""#).unwrap();
+    assert_eq!(links.len(), 2);
+    assert_eq!(links.get("next").unwrap().raw_uri, "https://example.com/1");
+    assert_eq!(links.get("prev").unwrap().raw_uri, "https://example.com/1");
+}
