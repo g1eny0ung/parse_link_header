@@ -90,7 +90,11 @@ assert_eq!(links.get("next").unwrap().raw_uri, "https://api.github.com/repositor
 assert_eq!(links.get("last").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
 ```
 
-Note that `parse_with_rel()` indexes each whitespace-separated `rel` value with its original casing (e.g. `rel=Next` is stored under `"Next"`), and later entries overwrite earlier ones if they share the same key. Use `parse()` when you need to preserve all links.
+Note:
+
+- Multi-value `rel` parameters are split on whitespace (e.g. `rel="next prefetch"` is indexed under both `"next"` and `"prefetch"`).
+- Keys preserve their original casing (e.g. `rel=Next` is stored under `"Next"`, not `"next"`).
+- If multiple links share the same key, later entries overwrite earlier ones. Use `parse()` if you need to keep all links.
 
 ### RFC 8187 extended parameters
 

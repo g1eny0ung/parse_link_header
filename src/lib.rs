@@ -187,11 +187,13 @@ pub fn parse(link_header: &str) -> Result<Vec<Link>> {
 /// Takes a `&str` which is the value of the HTTP `Link:` header, attempts to parse it, and returns
 /// a `Result<RelLinkMap>` mapping each relation type to its [`Link`] entry.
 ///
-/// Returns [`ErrorKind::MissingRel`] if any entry lacks a `rel` parameter value. If an entry
-/// declares multiple whitespace-separated relation types (e.g. `rel="next prefetch"`), it is
-/// indexed under each relation type. Map keys preserve original casing (e.g. `rel=Next` is stored
-/// under `"Next"`), and if multiple entries share the same relation type, later entries overwrite
-/// earlier ones. Use [`parse`] when you need to preserve all links without overwriting.
+/// Returns [`ErrorKind::MissingRel`] if any entry lacks a `rel` parameter value.
+///
+/// - Multi-value `rel` parameters are split on whitespace (e.g. `rel="next prefetch"` is indexed
+///   under both `"next"` and `"prefetch"`).
+/// - Map keys preserve original casing (e.g. `rel=Next` is stored under `"Next"`, not `"next"`).
+/// - If multiple links share the same key, later entries overwrite earlier ones. Use [`parse`] if
+///   you need to keep all links.
 pub fn parse_with_rel(link_header: &str) -> Result<RelLinkMap> {
     let links = parse(link_header)?;
     let mut map = HashMap::with_capacity(links.len());
