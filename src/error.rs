@@ -19,7 +19,10 @@ pub enum ErrorKind {
     /// Malformed parameters
     MalformedParam,
 
-    /// Malformed URI query
+    /// Malformed URI query.
+    ///
+    /// No longer returned since 0.4.3 (kept for backwards compatibility); valueless query items
+    /// are recorded with an empty string value and empty query segments are skipped.
     MalformedQuery,
 
     /// Missing `rel` parameter when required

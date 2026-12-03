@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-03
+
+### Fixed
+
+- Keep the first occurrence (case-insensitive match, preserving original key casing) for repeated RFC 8288 single-valued parameters (`rel`, `title`, `title*`, `media`, `type`) so `rel` map keys and `Link.params` stay consistent.
+- Accept valid URI query strings with valueless flags (`?debug`), empty queries (`?`), trailing `&` (`?page=2&`), and repeated `&` (`?a=1&&b=2`) instead of returning `ErrorKind::MalformedQuery`.
+
+### Documentation
+
+- Pin `0.4.x` `README.md` docs.rs links (`LinkMap`, `RelLinkMap`, `Link`) to `0.4` and clarify that default URI parsing follows `http::Uri`.
+
 ## [0.4.2] - 2026-12-02
 
 ### Changed

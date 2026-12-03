@@ -30,7 +30,7 @@ The parsed value of version 0.1 refers to the return value of
 <https://github.com/thlorenz/parse-link-header>, which is a `HashMap` with the
 same structure.
 
-**So if you want to parse `relative ref`, please use version `>=0.2`.**
+**So if you want to parse `relative ref` (default mode follows `http::Uri`), please use version `>=0.2`.**
 
 **Or if you don't care about `relative ref` and want a simple `HashMap<String, HashMap<String, String>>` result, you can use version `0.1`.**
 
@@ -58,7 +58,7 @@ assert_eq!(val.get(&Some("last".to_string())).unwrap().raw_uri, "https://api.git
 ```
 
 The parsed value is a `Result<HashMap<Option<Rel>, Link>, Error>` (aka a
-[`LinkMap`](https://docs.rs/parse_link_header/latest/parse_link_header/type.LinkMap.html)), which `Rel` and `Link` is:
+[`LinkMap`](https://docs.rs/parse_link_header/0.4/parse_link_header/type.LinkMap.html)), which `Rel` and `Link` is:
 
 ```rust
 use std::collections::HashMap;
@@ -88,7 +88,7 @@ So if you find that the key is `None`, check if you specified the `rel` type.
 
 > Version >= 0.3.0
 
-Alternatively, use the `parse_with_rel()` function to get a `HashMap<String, Link>` (aka a [`RelLinkMap`](https://docs.rs/parse_link_header/latest/parse_link_header/type.RelLinkMap.html)), as in:
+Alternatively, use the `parse_with_rel()` function to get a `HashMap<String, Link>` (aka a [`RelLinkMap`](https://docs.rs/parse_link_header/0.4/parse_link_header/type.RelLinkMap.html)), as in:
 
 ```rust
 let link_header = r#"<https://api.github.com/repositories/41986369/contributors?page=2>; rel="next", <https://api.github.com/repositories/41986369/contributors?page=14>; rel="last""#;
@@ -108,7 +108,7 @@ You can use this function if you ensure that the `rel` parameter is present in t
 
 > Version >= 0.3.0
 
-If the `url` feature is enabled, the `uri` field in struct [`parse_link_header::Link`](https://docs.rs/parse_link_header/latest/parse_link_header/struct.Link.html) will be
+If the `url` feature is enabled, the `uri` field in struct [`parse_link_header::Link`](https://docs.rs/parse_link_header/0.4/parse_link_header/struct.Link.html) will be
 of type `url::Url` from the [url crate](https://crates.io/crates/url), rather than the `http::uri::Uri` it normally is.
 This allows integration with other libraries that use the url crate, such as [reqwest](https://crates.io/crates/reqwest).
 
@@ -117,7 +117,7 @@ This allows integration with other libraries that use the url crate, such as [re
 parse_link_header = { version = "0.4", default-features = false, features = ["url"] }
 ```
 
-**NOTE:** This implicitly disables support for relative refs, as URLs do not support relative refs (whereas URIs do).
+**NOTE:** Enabling `url` disables relative references, since `url::Url` only accepts absolute URLs (with the default `http` feature, URI parsing follows `http::Uri`).
 
 ## How to contribute
 

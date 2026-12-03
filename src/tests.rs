@@ -365,9 +365,103 @@ fn malformed_inputs_return_errors_without_panicking() {
         Err(Error(ErrorKind::MalformedParam))
     );
 
-    // Malformed query
+    // Valueless query flags and empty query segments are valid
+    let res = parse(r#"<https://example.com/1?badquery>; rel="next""#).unwrap();
     assert_eq!(
-        parse(r#"<https://example.com/1?badquery>; rel="next""#),
-        Err(Error(ErrorKind::MalformedQuery))
+        res.get(&Some("next".to_string())).unwrap().queries,
+        HashMap::from([("badquery".to_string(), "".to_string())])
+    );
+}
+
+#[test]
+fn duplicate_single_value_params_keep_first() {
+    // rel=next; rel=prev -> index key and params["rel"] both use "next"
+    let res = parse(r#"<https://example.com/1>; rel=next; rel=prev"#).unwrap();
+    assert_eq!(res.len(), 1);
+    let link = res.get(&Some("next".to_string())).unwrap();
+    assert_eq!(link.params.get("rel").map(String::as_str), Some("next"));
+
+    let rel_map = parse_with_rel(r#"<https://example.com/1>; rel=next; rel=prev"#).unwrap();
+    assert_eq!(rel_map.len(), 1);
+    assert_eq!(
+        rel_map
+            .get("next")
+            .unwrap()
+            .params
+            .get("rel")
+            .map(String::as_str),
+        Some("next")
+    );
+
+    // REL=next; rel=prev -> index key is "next", original casing "REL" is preserved
+    let res = parse(r#"<https://example.com/1>; REL=next; rel=prev"#).unwrap();
+    assert_eq!(res.len(), 1);
+    let link = res.get(&Some("next".to_string())).unwrap();
+    assert_eq!(link.params.get("REL").map(String::as_str), Some("next"));
+    assert_eq!(link.params.get("rel"), None);
+
+    let rel_map = parse_with_rel(r#"<https://example.com/1>; REL=next; rel=prev"#).unwrap();
+    assert_eq!(rel_map.len(), 1);
+    let link = rel_map.get("next").unwrap();
+    assert_eq!(link.params.get("REL").map(String::as_str), Some("next"));
+    assert_eq!(link.params.get("rel"), None);
+
+    // title, title*, media, type (same-case and mixed-case) keep first occurrence with original casing
+    let header = concat!(
+        r#"<https://example.com/1>; rel=next;"#,
+        r#" TITLE="First Title"; title="Second Title";"#,
+        r#" title*=UTF-8'en'first; TITLE*=UTF-8'en'second;"#,
+        r#" Media=screen; media=print;"#,
+        r#" type="text/html"; TYPE="text/plain""#,
+    );
+    let res = parse_with_rel(header).unwrap();
+    let link = res.get("next").unwrap();
+    assert_eq!(
+        link.params.get("TITLE").map(String::as_str),
+        Some("First Title")
+    );
+    assert_eq!(link.params.get("title"), None);
+    assert_eq!(
+        link.params.get("title*").map(String::as_str),
+        Some("UTF-8'en'first")
+    );
+    assert_eq!(link.params.get("TITLE*"), None);
+    assert_eq!(link.params.get("Media").map(String::as_str), Some("screen"));
+    assert_eq!(link.params.get("media"), None);
+    assert_eq!(
+        link.params.get("type").map(String::as_str),
+        Some("text/html")
+    );
+    assert_eq!(link.params.get("TYPE"), None);
+}
+
+#[test]
+fn valid_query_strings() {
+    // ?debug (valueless query parameter)
+    let res = parse_with_rel(r#"<https://example.com/items?debug>; rel="next""#).unwrap();
+    assert_eq!(
+        res.get("next").unwrap().queries,
+        HashMap::from([("debug".to_string(), "".to_string())])
+    );
+
+    // empty ?
+    let res = parse_with_rel(r#"<https://example.com/items?>; rel="next""#).unwrap();
+    assert!(res.get("next").unwrap().queries.is_empty());
+
+    // trailing & (?page=2&)
+    let res = parse_with_rel(r#"<https://example.com/items?page=2&>; rel="next""#).unwrap();
+    assert_eq!(
+        res.get("next").unwrap().queries,
+        HashMap::from([("page".to_string(), "2".to_string())])
+    );
+
+    // consecutive && (?a=1&&b=2)
+    let res = parse_with_rel(r#"<https://example.com/items?a=1&&b=2>; rel="next""#).unwrap();
+    assert_eq!(
+        res.get("next").unwrap().queries,
+        HashMap::from([
+            ("a".to_string(), "1".to_string()),
+            ("b".to_string(), "2".to_string()),
+        ])
     );
 }
