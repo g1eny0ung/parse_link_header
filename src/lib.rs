@@ -120,8 +120,11 @@ impl Link {
             .flat_map(str::split_ascii_whitespace)
     }
 
-    /// Returns the value of the first parameter matching `name` (ASCII case-insensitive),
-    /// or `None` if no matching parameter exists or the first match has no value.
+    /// Returns the value of the first parameter matching `name` (ASCII case-insensitive).
+    ///
+    /// Returns `None` if no matching parameter exists or if the first match has no value, even if
+    /// a later matching parameter has a value. Use [`Self::param_values`] to iterate over all
+    /// valued occurrences.
     pub fn param(&self, name: &str) -> Option<&str> {
         self.params
             .iter()
@@ -131,7 +134,10 @@ impl Link {
 
     /// Returns an iterator over all values for parameters matching `name` (ASCII case-insensitive),
     /// skipping valueless parameters (`None`). Useful for repeatable parameters such as `hreflang`.
-    pub fn param_values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+    pub fn param_values<'a, 'b>(&'a self, name: &'b str) -> impl Iterator<Item = &'a str> + 'b
+    where
+        'a: 'b,
+    {
         self.params.iter().filter_map(move |(k, v)| {
             if k.eq_ignore_ascii_case(name) {
                 v.as_deref()
@@ -197,10 +203,15 @@ pub fn parse_with_rel(link_header: &str) -> Result<RelLinkMap> {
     let mut map = HashMap::with_capacity(links.len());
 
     for link in links {
-        let mut rels: Vec<String> = link.rels().map(str::to_owned).collect();
-        let last = rels.pop().ok_or(Error(ErrorKind::MissingRel))?;
+        let mut rels: Vec<&str> = link.rels().collect();
+        if rels.len() > 1 {
+            rels.sort_unstable();
+            rels.dedup();
+        }
+        let mut owned_rels: Vec<String> = rels.into_iter().map(str::to_owned).collect();
+        let last = owned_rels.pop().ok_or(Error(ErrorKind::MissingRel))?;
 
-        for rel in rels {
+        for rel in owned_rels {
             map.insert(rel, link.clone());
         }
         map.insert(last, link);

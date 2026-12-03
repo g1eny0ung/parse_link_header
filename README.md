@@ -72,7 +72,7 @@ pub struct Link {
 Helper methods on `Link` perform ASCII case-insensitive parameter lookup:
 
 - `link.rels()` — iterates over whitespace-separated relation types from the first `rel` parameter.
-- `link.param("as")` — gets the first value of a parameter.
+- `link.param("as")` — gets the value of the first matching parameter (returns `None` if it has no value; use `param_values()` to iterate over all valued occurrences).
 - `link.param_values("hreflang")` — iterates over all values of a repeatable parameter.
 - `link.has_param("crossorigin")` — checks whether a parameter (including valueless flags) is present.
 - `link.ext_param("title*")` / `link.title()` — decodes RFC 8187 extended parameters on demand (`title()` uses `title*` when decoding succeeds, otherwise falls back to `title`; language tags are preserved verbatim without BCP 47 validation).
