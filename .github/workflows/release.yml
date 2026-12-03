@@ -58,7 +58,7 @@ jobs:
             found { print }
           ' CHANGELOG.md | sed '/./,$!d' > release_notes.md
 
-          EXTRA_FLAGS=()
+          EXTRA_FLAGS=(--latest=false)
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             EXTRA_FLAGS+=(--prerelease)
           fi
