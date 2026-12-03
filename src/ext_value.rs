@@ -7,7 +7,9 @@ pub struct ExtValue {
     /// The character encoding name (for example, `"UTF-8"` or `"ISO-8859-1"`).
     pub charset: String,
 
-    /// Optional BCP 47 language tag (for example, `Some("en")` or `None`).
+    /// Optional language tag returned verbatim (for example, `Some("en")` or `None`).
+    ///
+    /// Note that this library does not validate BCP 47 syntax on the language tag.
     pub language: Option<String>,
 
     /// The percent-decoded parameter value.
@@ -17,9 +19,14 @@ pub struct ExtValue {
 impl ExtValue {
     /// Parses an RFC 8187 `ext-value` string (`charset "'" [ language ] "'" value-chars`).
     ///
-    /// Supports `UTF-8` and `ISO-8859-1` character sets (case-insensitive). Returns `None` if the
-    /// input does not follow RFC 8187 syntax, contains invalid percent-encoding, uses an
-    /// unsupported charset, or is not valid UTF-8 when `charset` is `UTF-8`.
+    /// Supports `UTF-8` and `ISO-8859-1` character sets (case-insensitive) and validates
+    /// `value-chars` (`attr-char` and `%XX` percent-encoding) per RFC 8187 Section 3.2.1.
+    ///
+    /// The optional `language` segment is returned verbatim without BCP 47 syntax validation
+    /// (so non-standard tags such as `en_US` are accepted and do not trigger [`crate::Link::title`]
+    /// fallback). Returns `None` if the three-part structure is missing, `charset` is empty or
+    /// unsupported, `value-chars` contains disallowed characters or invalid percent-encoding, or
+    /// the decoded bytes are not valid UTF-8 when `charset` is `UTF-8`.
     pub fn parse(input: &str) -> Option<Self> {
         let (charset, rest) = input.split_once('\'')?;
         let (lang, encoded) = rest.split_once('\'')?;
