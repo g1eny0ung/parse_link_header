@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-02
+
+### Added
+
+- Support RFC 8288 valueless parameters (e.g. `crossorigin`), repeatable parameters (e.g. `hreflang`), duplicate `rel` entries (e.g. multiple `rel=preload`), and whitespace-separated multi-value `rel` (e.g. `rel="next prefetch"`).
+- Add ergonomic helper methods on `Link`: `rels()`, `param()`, `param_values()`, `has_param()`, `ext_param()`, and `title()`.
+- Add zero-dependency RFC 8187 extended parameter decoder (`ExtValue::parse`, supporting `UTF-8` and `ISO-8859-1`).
+- Add `Error::kind()` and derive `Clone` on `Link` and `Eq` on `Link`, `Error`, and `ErrorKind`.
+
+### Changed (Breaking)
+
+- `parse()` now returns `Result<Vec<Link>>` instead of `Result<LinkMap>`; removed `LinkMap` type alias (`parse_with_rel()` remains for `RelLinkMap` pagination lookup and now indexes each whitespace-separated `rel`).
+- `Link.params` changed from `HashMap<String, String>` to `Vec<(String, Option<String>)>` to preserve parameter ordering, duplicates, and valueless flags.
+- Marked `ErrorKind` as `#[non_exhaustive]`, removed `ErrorKind::InternalError` and `ErrorKind::MalformedQuery`, and removed legacy `From<&Error>`.
+- Accept RFC 3986 valueless query parameters (e.g. `?debug`, previously returning `MalformedQuery`) and empty query segments (e.g. `?page=2&`) instead of failing.
+
 ## [0.4.2] - 2026-12-02
 
 ### Changed

@@ -4,23 +4,25 @@ use std::fmt;
 pub type Result<T> = std::result::Result<T, Error>;
 
 /// An error encountered when attempting to parse a `Link:` HTTP header.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Error(pub(crate) ErrorKind);
 
-/// Enum to indicate the type of error encountered.
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub enum ErrorKind {
-    /// Internal error of the type that should never happen
-    InternalError,
+impl Error {
+    /// Returns the kind of error that occurred.
+    pub fn kind(&self) -> ErrorKind {
+        self.0
+    }
+}
 
+/// Enum to indicate the type of error encountered.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ErrorKind {
     /// Failure to parse link value into URI
     InvalidURI,
 
     /// Malformed parameters
     MalformedParam,
-
-    /// Malformed URI query
-    MalformedQuery,
 
     /// Missing `rel` parameter when required
     MissingRel,
@@ -29,20 +31,11 @@ pub enum ErrorKind {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
-            ErrorKind::InternalError => write!(f, "internal parser error"),
             ErrorKind::InvalidURI => write!(f, "unable to parse URI component"),
             ErrorKind::MalformedParam => write!(f, "malformed parameter list"),
-            ErrorKind::MalformedQuery => write!(f, "malformed URI query"),
             ErrorKind::MissingRel => write!(f, "missing 'rel' parameter"),
         }
     }
 }
 
 impl std::error::Error for Error {}
-
-impl From<&Error> for Error {
-    /// Create a new Error object from a borrowed immutable reference.
-    fn from(x: &Error) -> Self {
-        Error(x.0)
-    }
-}
