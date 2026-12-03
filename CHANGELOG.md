@@ -20,8 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `parse()` now returns `Result<Vec<Link>>` instead of `Result<LinkMap>`; removed `LinkMap` type alias (`parse_with_rel()` remains for `RelLinkMap` pagination lookup and now indexes each whitespace-separated `rel`).
 - `Link.params` changed from `HashMap<String, String>` to `Vec<(String, Option<String>)>` to preserve parameter ordering, duplicates, and valueless flags.
-- Marked `ErrorKind` as `#[non_exhaustive]`, removed unreachable `ErrorKind::InternalError` and `ErrorKind::MalformedQuery` variants, and removed legacy `From<&Error>`.
-- Accept RFC 3986 valueless query parameters (e.g. `?debug`) and empty query segments (e.g. `?page=2&`) instead of failing.
+- Marked `ErrorKind` as `#[non_exhaustive]`, removed `ErrorKind::InternalError` and `ErrorKind::MalformedQuery`, and removed legacy `From<&Error>`.
+- Accept RFC 3986 valueless query parameters (e.g. `?debug`, previously returning `MalformedQuery`) and empty query segments (e.g. `?page=2&`) instead of failing.
 
 ## [0.4.2] - 2026-12-02
 

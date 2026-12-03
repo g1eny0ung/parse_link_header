@@ -24,7 +24,7 @@ A lightweight library for parsing HTTP `Link` headers ([RFC 8288](https://datatr
 
 - `parse()` now returns `Result<Vec<Link>>` instead of `Result<HashMap<Option<Rel>, Link>>` (`LinkMap` was removed). If you only need a `rel`-keyed map for pagination, use `parse_with_rel()`.
 - `Link.params` changed from `HashMap<String, String>` to `Vec<(String, Option<String>)>`. Use `link.param("key")`, `link.param_values("key")`, and `link.has_param("key")` for convenient case-insensitive access.
-- `ErrorKind` is now `#[non_exhaustive]` and exposes `Error::kind()`. `ErrorKind::InternalError`, `ErrorKind::MalformedQuery`, and `From<&Error>` were removed.
+- `Error` now exposes `Error::kind()`, and `ErrorKind` is marked `#[non_exhaustive]`. `ErrorKind::InternalError`, `ErrorKind::MalformedQuery`, and `From<&Error>` were removed.
 
 ## How to use
 
@@ -75,7 +75,7 @@ Helper methods on `Link` perform ASCII case-insensitive parameter lookup:
 - `link.param("as")` — gets the first value of a parameter.
 - `link.param_values("hreflang")` — iterates over all values of a repeatable parameter.
 - `link.has_param("crossorigin")` — checks whether a parameter (including valueless flags) is present.
-- `link.ext_param("title*")` / `link.title()` — decodes RFC 8187 extended parameters on demand.
+- `link.ext_param("title*")` / `link.title()` — decodes RFC 8187 extended parameters on demand (`title()` uses `title*` when decoding succeeds, otherwise falls back to `title`; language tags are preserved verbatim without BCP 47 validation).
 
 ### `parse_with_rel`
 
@@ -89,6 +89,8 @@ assert_eq!(links.len(), 2);
 assert_eq!(links.get("next").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=2");
 assert_eq!(links.get("last").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
 ```
+
+Note that `parse_with_rel()` indexes each whitespace-separated `rel` value with its original casing (e.g. `rel=Next` is stored under `"Next"`), and later entries overwrite earlier ones if they share the same key. Use `parse()` when you need to preserve all links.
 
 ### RFC 8187 extended parameters
 
@@ -113,7 +115,7 @@ This allows integration with other libraries that use the url crate, such as [re
 parse_link_header = { version = "0.5", default-features = false, features = ["url"] }
 ```
 
-**NOTE:** This implicitly disables support for relative refs, as URLs do not support relative refs (whereas URIs do).
+**NOTE:** Enabling `url` disables relative references altogether. With the default `http` feature, `http::Uri` supports origin-form relative paths starting with `/` (such as `/page/2`), while non-leading-slash relative references (such as `page/2` or `?page=2`) return `ErrorKind::InvalidURI`.
 
 ## How to contribute
 

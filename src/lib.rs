@@ -64,8 +64,10 @@
 //! parse_link_header = { version = "0.5", default-features = false, features = ["url"] }
 //! ```
 //!
-//! **NOTE:** This implicitly disables support for relative refs, as URLs do not support relative
-//! refs (whereas URIs do).
+//! **NOTE:** Enabling `url` disables relative references altogether. With the default `http`
+//! feature, `http::Uri` supports origin-form relative paths starting with `/` (such as `/page/2`),
+//! while non-leading-slash relative references (such as `page/2` or `?page=2`) return
+//! [`ErrorKind::InvalidURI`].
 
 mod error;
 mod ext_value;
@@ -155,8 +157,11 @@ impl Link {
         self.param(name).and_then(ExtValue::parse)
     }
 
-    /// Returns the link's title per RFC 8288 Section 3.4.1: prefers a valid RFC 8187 `title*`
-    /// parameter if present, falling back to `title`.
+    /// Returns the link's title: uses `title*` when [`ExtValue::parse`] succeeds, otherwise falls
+    /// back to `title`.
+    ///
+    /// Because [`ExtValue::parse`] preserves language tags verbatim without BCP 47 validation,
+    /// non-standard tags such as `en_US` do not trigger fallback to `title`.
     pub fn title(&self) -> Option<Cow<'_, str>> {
         if let Some(ext) = self.ext_param("title*") {
             return Some(Cow::Owned(ext.value));
@@ -184,7 +189,9 @@ pub fn parse(link_header: &str) -> Result<Vec<Link>> {
 ///
 /// Returns [`ErrorKind::MissingRel`] if any entry lacks a `rel` parameter value. If an entry
 /// declares multiple whitespace-separated relation types (e.g. `rel="next prefetch"`), it is
-/// indexed under each relation type.
+/// indexed under each relation type. Map keys preserve original casing (e.g. `rel=Next` is stored
+/// under `"Next"`), and if multiple entries share the same relation type, later entries overwrite
+/// earlier ones. Use [`parse`] when you need to preserve all links without overwriting.
 pub fn parse_with_rel(link_header: &str) -> Result<RelLinkMap> {
     let links = parse(link_header)?;
     let mut map = HashMap::with_capacity(links.len());
