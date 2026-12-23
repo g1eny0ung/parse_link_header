@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-24
+
+### Added
+
+- Add zero-dependency HTTP `Link` header serialization via `serialize(&[Link])` and `Link::to_header_value()`, serializing from `raw_uri` and ordered `params` while preserving link order, parameter casing, duplicates, and valueless flags ([#27](https://github.com/g1eny0ung/parse_link_header/pull/27)).
+- Add RFC 8187 extended parameter encoding via `ExtValue::encode()` (supporting `UTF-8` and `ISO-8859-1`) and strict validation for `*`-suffixed parameters ([#27](https://github.com/g1eny0ung/parse_link_header/pull/27)).
+- Add `ErrorKind::InvalidExtValue` for invalid RFC 8187 extended parameter values ([#27](https://github.com/g1eny0ung/parse_link_header/pull/27)).
+
+### Documentation
+
+- Add serialization and `ExtValue::encode()` examples to `README.md` and crate-level rustdoc ([#27](https://github.com/g1eny0ung/parse_link_header/pull/27)).
+
 ## [0.5.1] - 2026-12-03
 
 ### Fixed

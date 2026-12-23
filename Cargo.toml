@@ -1,12 +1,12 @@
 [package]
 name = "parse_link_header"
-version = "0.5.1"
+version = "0.5.2"
 authors = [
   "Yue Yang <g1enyy0ung@gmail.com>",
   "Matthew Dharm"
 ]
 edition = "2021"
-description = "A library for parsing HTTP Link header."
+description = "A library for parsing and serializing HTTP Link headers."
 keywords = ["http", "link", "header", "rfc8288"]
 categories = ["parsing", "web-programming"]
 documentation = "https://docs.rs/parse_link_header"
