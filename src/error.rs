@@ -3,7 +3,7 @@ use std::fmt;
 /// A `Result` alias where the `Err` case is [`Error`].
 pub type Result<T> = std::result::Result<T, Error>;
 
-/// An error encountered when attempting to parse a `Link:` HTTP header.
+/// An error encountered when parsing or serializing an HTTP `Link` header.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct Error(pub(crate) ErrorKind);
 
@@ -26,6 +26,9 @@ pub enum ErrorKind {
 
     /// Missing `rel` parameter when required
     MissingRel,
+
+    /// Invalid RFC 8187 extended parameter value
+    InvalidExtValue,
 }
 
 impl fmt::Display for Error {
@@ -34,6 +37,7 @@ impl fmt::Display for Error {
             ErrorKind::InvalidURI => write!(f, "unable to parse URI component"),
             ErrorKind::MalformedParam => write!(f, "malformed parameter list"),
             ErrorKind::MissingRel => write!(f, "missing 'rel' parameter"),
+            ErrorKind::InvalidExtValue => write!(f, "invalid RFC 8187 extended parameter value"),
         }
     }
 }

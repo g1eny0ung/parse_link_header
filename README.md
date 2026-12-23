@@ -5,7 +5,7 @@
 ![Crates.io](https://img.shields.io/crates/v/parse_link_header)
 ![Crates.io](https://img.shields.io/crates/l/parse_link_header)
 
-A lightweight library for parsing HTTP `Link` headers ([RFC 8288](https://datatracker.ietf.org/doc/html/rfc8288)).
+A lightweight library for parsing and serializing HTTP `Link` headers ([RFC 8288](https://datatracker.ietf.org/doc/html/rfc8288)).
 
 <!-- toc -->
 
@@ -13,6 +13,7 @@ A lightweight library for parsing HTTP `Link` headers ([RFC 8288](https://datatr
 - [How to use](#how-to-use)
   - [Example (`parse`)](#example-parse)
   - [`parse_with_rel`](#parse_with_rel)
+  - [Serialization](#serialization)
   - [RFC 8187 extended parameters](#rfc-8187-extended-parameters)
 - [Feature: `url`](#feature-url)
 - [How to contribute](#how-to-contribute)
@@ -96,6 +97,21 @@ Note:
 - Keys preserve their original casing (e.g. `rel=Next` is stored under `"Next"`, not `"next"`).
 - If multiple links share the same key, later entries overwrite earlier ones. Use `parse()` if you need to keep all links.
 
+### Serialization
+
+Use `Link::to_header_value()` for one entry or `serialize()` for the whole header value. Edit `raw_uri` and `params` to change the output. The serializer ignores `uri` and `queries`, preserves parameter order, casing, duplicates and flags, and quotes values as needed.
+
+```rust
+use parse_link_header::{parse, serialize};
+
+let mut links = parse(r#"<https://example.com/a>; rel="next", <https://example.com/b>"#).unwrap();
+links[0].params.push(("title".into(), Some("Next page".into())));
+
+let first = links[0].to_header_value().unwrap();
+assert_eq!(first, r#"<https://example.com/a>; rel=next; title="Next page""#);
+assert_eq!(serialize(&links).unwrap(), format!("{first}, <https://example.com/b>"));
+```
+
 ### RFC 8187 extended parameters
 
 ```rust
@@ -106,6 +122,21 @@ assert_eq!(links[0].title().as_deref(), Some("hello world"));
 let ext = links[0].ext_param("title*").unwrap();
 assert_eq!(ext.language.as_deref(), Some("en"));
 assert_eq!(ext.value, "hello world");
+```
+
+Ordinary parameter values must contain only printable ASCII or tabs. For non-ASCII text, use `ExtValue::encode()` and a parameter name ending in `*`. The serializer validates the encoded value and emits it unquoted.
+
+```rust
+use parse_link_header::{parse, ExtValue};
+
+let title = ExtValue {
+    charset: "UTF-8".into(),
+    language: Some("fr".into()),
+    value: "Café".into(),
+};
+let mut links = parse("<https://example.com/doc>").unwrap();
+links[0].params.push(("title*".into(), Some(title.encode().unwrap())));
+assert_eq!(links[0].to_header_value().unwrap(), "<https://example.com/doc>; title*=UTF-8'fr'Caf%C3%A9");
 ```
 
 ## Feature: `url`
