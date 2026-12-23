@@ -1,3 +1,7 @@
+use std::fmt::Write;
+
+use crate::{parser::is_tchar, Error, ErrorKind};
+
 /// A decoded RFC 8187 extended parameter value (`charset'language'value`).
 ///
 /// Extended parameters (such as `title*`) allow non-ASCII characters and optional language tags
@@ -56,6 +60,45 @@ impl ExtValue {
             value,
         })
     }
+
+    /// Encodes this value for an extended parameter such as `title*`.
+    ///
+    /// Returns [`ErrorKind::InvalidExtValue`] for unsupported charsets, characters
+    /// outside ISO-8859-1 when using that charset, or a language that is empty,
+    /// contains an apostrophe, or is not an HTTP token.
+    pub fn encode(&self) -> crate::Result<String> {
+        let invalid = Error(ErrorKind::InvalidExtValue);
+        let utf8 = self.charset.eq_ignore_ascii_case("UTF-8");
+        if !utf8 && !self.charset.eq_ignore_ascii_case("ISO-8859-1") {
+            return Err(invalid);
+        }
+
+        let lang = match self.language.as_deref() {
+            None => "",
+            Some(s) if !s.is_empty() && s.chars().all(|c| is_tchar(c) && c != '\'') => s,
+            Some(_) => return Err(invalid),
+        };
+
+        let mut out = format!("{}'{lang}'", self.charset);
+        let mut push_byte = |b: u8| {
+            if is_attr_char(b) {
+                out.push(char::from(b));
+            } else {
+                write!(out, "%{b:02X}").expect("writing to a String cannot fail");
+            }
+        };
+
+        if utf8 {
+            for b in self.value.bytes() {
+                push_byte(b);
+            }
+        } else {
+            for ch in self.value.chars() {
+                push_byte(u8::try_from(ch).map_err(|_| invalid)?);
+            }
+        }
+        Ok(out)
+    }
 }
 
 fn percent_decode(input: &str) -> Option<Vec<u8>> {
@@ -85,7 +128,7 @@ fn percent_decode(input: &str) -> Option<Vec<u8>> {
 
 /// Returns true if `b` is a valid RFC 8187 Section 3.2.1 `attr-char`
 /// (`token` excluding `*`, `'`, and `%`).
-fn is_attr_char(b: u8) -> bool {
+pub(crate) fn is_attr_char(b: u8) -> bool {
     b.is_ascii_alphanumeric()
         || matches!(
             b,

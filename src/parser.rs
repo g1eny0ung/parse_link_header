@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::{Error, ErrorKind, Link, Result, Uri};
 
 /// Returns true if `c` is a valid HTTP token character (`tchar`) per RFC 9110 Section 5.6.2.
-fn is_tchar(c: char) -> bool {
+pub(crate) fn is_tchar(c: char) -> bool {
     c.is_ascii_alphanumeric()
         || matches!(
             c,

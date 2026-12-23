@@ -1,4 +1,4 @@
-//! A library for parsing HTTP `Link` headers ([RFC 8288](https://datatracker.ietf.org/doc/html/rfc8288)).
+//! A library for parsing and serializing HTTP `Link` headers ([RFC 8288](https://datatracker.ietf.org/doc/html/rfc8288)).
 //!
 //! ## How to use
 //!
@@ -38,6 +38,21 @@
 //! assert_eq!(links.get("last").unwrap().raw_uri, "https://api.github.com/repositories/41986369/contributors?page=14");
 //! ```
 //!
+//! ## Serialization
+//!
+//! Use [`Link::to_header_value`] for one link or [`serialize`] for a list:
+//!
+//! ```rust
+//! use parse_link_header::{parse, serialize};
+//!
+//! let mut links = parse(r#"<https://example.com/a>; rel="next", <https://example.com/b>"#)?;
+//! links[0].params.push(("crossorigin".into(), None));
+//! let first = links[0].to_header_value()?;
+//! assert_eq!(first, "<https://example.com/a>; rel=next; crossorigin");
+//! assert_eq!(serialize(&links)?, format!("{first}, <https://example.com/b>"));
+//! # Ok::<(), parse_link_header::Error>(())
+//! ```
+//!
 //! ## RFC 8187 Extended Parameters
 //!
 //! Use [`Link::ext_param`] or [`Link::title`] to decode RFC 8187 parameters on demand:
@@ -50,6 +65,20 @@
 //! let ext = links[0].ext_param("title*").unwrap();
 //! assert_eq!(ext.language.as_deref(), Some("en"));
 //! assert_eq!(ext.value, "hello world");
+//! ```
+//!
+//! Use [`ExtValue::encode`] to include non-ASCII text in a parameter:
+//!
+//! ```rust
+//! let title = parse_link_header::ExtValue {
+//!     charset: "UTF-8".into(),
+//!     language: Some("fr".into()),
+//!     value: "Café".into(),
+//! };
+//! let mut links = parse_link_header::parse("<https://example.com/doc>")?;
+//! links[0].params.push(("title*".into(), Some(title.encode()?)));
+//! assert_eq!(links[0].to_header_value()?, "<https://example.com/doc>; title*=UTF-8'fr'Caf%C3%A9");
+//! # Ok::<(), parse_link_header::Error>(())
 //! ```
 //!
 //! ## Feature: `url`
@@ -70,6 +99,7 @@
 mod error;
 mod ext_value;
 mod parser;
+mod serializer;
 #[cfg(test)]
 mod tests;
 
@@ -112,6 +142,12 @@ pub struct Link {
 }
 
 impl Link {
+    /// Serializes this link as an HTTP `Link` header value. See [`serialize`]
+    /// for formatting and validation rules.
+    pub fn to_header_value(&self) -> Result<String> {
+        serializer::serialize_link(self)
+    }
+
     /// Returns an iterator over the relation types declared in the first `rel` parameter,
     /// split on ASCII whitespace per RFC 8288 Section 3.3.
     pub fn rels(&self) -> impl Iterator<Item = &str> {
@@ -184,6 +220,21 @@ pub type RelLinkMap = HashMap<Rel, Link>;
 /// `rel`s, duplicate parameters, and valueless parameters.
 pub fn parse(link_header: &str) -> Result<Vec<Link>> {
     parser::parse_links(link_header)
+}
+
+/// Serializes links in order as a comma-separated HTTP `Link` header value.
+/// An empty slice yields an empty string.
+///
+/// Uses [`Link::raw_uri`] and [`Link::params`] verbatim except for quoting and
+/// escaping parameter values as needed. Changes to [`Link::uri`] or [`Link::queries`]
+/// do not affect the output.
+///
+/// Returns [`ErrorKind::InvalidURI`] for an invalid URI, [`ErrorKind::MalformedParam`]
+/// for invalid names or ordinary values outside printable ASCII and tab, and
+/// [`ErrorKind::InvalidExtValue`] for malformed extended parameters. Values for
+/// names ending in `*` must already be encoded (see [`ExtValue::encode`]).
+pub fn serialize(links: &[Link]) -> Result<String> {
+    serializer::serialize_links(links)
 }
 
 /// Parse a `Link` header into a [`RelLinkMap`].
